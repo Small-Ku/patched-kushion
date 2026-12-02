@@ -36,7 +36,10 @@ if find kushion-patches/extensions -mindepth 2 -maxdepth 2 -name build.gradle.kt
 else
   export ANDROID_HOME="$output/no-platform-sdk" ANDROID_SDK_ROOT="$output/no-platform-sdk"
 fi
-bash kushion-patches/gradlew -p kushion-patches --no-daemon test buildAndroid
+python3 scripts/prepare_knit_artwork.py
+artwork_key=$(python3 scripts/prepare_knit_artwork.py --key)
+bash kushion-patches/gradlew -p kushion-patches --no-daemon test buildAndroid \
+  "-PknitArtworkDirectory=$root/kushion-patches/patches/build/knit-artwork/$artwork_key/resources"
 mapfile -t bundles < <(find kushion-patches/patches/build/libs -maxdepth 1 -name '*.mpp' -type f)
 [ "${#bundles[@]}" -eq 1 ] || { echo >&2 'Expected exactly one Kushion Patches MPP'; exit 1; }
 cp "${bundles[0]}" "$output/kushion-patches.mpp"

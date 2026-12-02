@@ -41,6 +41,7 @@ jobs:
         with:
           android-tools: "true"
 
+      - uses: ./.github/actions/prepare-knit-artwork
       - name: Build Kushion Patches
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -75,6 +76,7 @@ jobs:
       - name: Create Build Plan
         id: plan
         env:
+          PACKAGING_PROFILE: release
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_build }}
@@ -167,6 +169,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          jq -e '.packagingProfile == "release" and all(.desired[]; .packagingProfile == "release")' "$RUNNER_TEMP/plan/build-plan.json" >/dev/null
           scripts/publish_release.py \
             --plan "$RUNNER_TEMP/plan/build-plan.json" \
             --state "$RUNNER_TEMP/plan/build-state.json" \

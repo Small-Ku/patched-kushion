@@ -2,6 +2,7 @@
 import pathlib
 import re
 import tomllib
+from prepare_knit_artwork import verify_sources
 
 config = tomllib.loads(pathlib.Path("config.toml").read_text())
 pixi = tomllib.loads(pathlib.Path("pixi.toml").read_text())
@@ -45,6 +46,25 @@ photos = apps["KouPhotos"]["build"]
 assert photos["patches-source"] == "RookieEnough/De-Vanced"
 assert photos["build-mode"] == "both"
 assert "arch" not in photos and "arches" not in photos
+
+knit_branding = {
+    "KouTube": ("KnitTube", "de.kwoo.shion.youtube", "tube"),
+    "KouMusik": ("KnitMusic", "de.kwoo.shion.music", "music"),
+    "KouPhotos": ("KnitPhotos", "de.kwoo.shion.photos", "photos"),
+    "KouInstagram": ("Knitstagram", "de.kwoo.shion.instagram", "instagram"),
+    "KouMessenger": ("Knittenger", "de.kwoo.shion.messenger", "messenger"),
+}
+for target, (display_name, package, artwork) in knit_branding.items():
+    app = apps[target]
+    branding = app["build"]
+    assert app["display-name"] == display_name
+    assert app["package-name"] == package
+    assert not any(key.startswith("launcher-") for key in branding)
+    recipe = tomllib.loads(pathlib.Path(f"branding/knit/recipes/{artwork}.toml").read_text())
+    assert recipe["name"] == display_name
+
+
+verify_sources()
 
 sing_box = apps["sing-box"]
 assert sing_box["package-name"] == "io.nekohasekai.sfa"
@@ -281,6 +301,10 @@ assert "actions/cache@v6" in build_arch_workflow
 assert "patched-kushion-tools-v1-" in build_workflow
 assert "patched-kushion-tools-v1-" in build_arch_workflow
 assert "patched-kushion-patches-v1-" in build_arch_workflow
+assert "matrix.variant.kushionPatches != null" in build_arch_workflow
+assert "jq '.kushionPatches'" in build_arch_workflow
+assert "KUSHION_PATCHES_DIR: ${{ matrix.variant.kushionPatches != null" in build_arch_workflow
+assert "launcher-icon-overlay" not in build_arch_workflow
 assert "actions/cache/restore@v6" in build_workflow
 assert "actions/cache/save@v6" in build_workflow
 assert "patched-kushion-source-v3-" in build_workflow
@@ -304,3 +328,9 @@ assert "contents/fdroid/provenance.json?ref=fdroid" in watch_workflow
 assert "git fetch --no-tags --depth=1 origin fdroid" not in watch_workflow
 assert "uses: ./.github/workflows/fdroid.yml" in watch_workflow
 assert "APKEDITOR_VERSION=${APKEDITOR_VERSION:-1.4.9}" in pathlib.Path("utils.sh").read_text()
+
+# The publishing pipeline must never accept a dev packaging plan.
+assert "PACKAGING_PROFILE: release" in pipeline_workflow
+assert "PACKAGING_PROFILE: release" in build_arch_workflow
+assert '.packagingProfile == "release" and all(.desired[]; .packagingProfile == "release")' in pipeline_workflow
+assert 'Package job requires a release plan' in build_arch_workflow

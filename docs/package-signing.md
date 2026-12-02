@@ -90,3 +90,20 @@ It can also remain in clones, forks, archives, and tags.
 
 Treat an exposed old key as compromised.
 A history rewrite can reduce accidental discovery, but it cannot make that key trustworthy again.
+
+### Lossless archive optimization
+
+For PACKAGING_PROFILE=release, before final APK alignment and signing, the builder runs the pinned Zopfli
+encoder on existing DEFLATE entries after NOTICE injection. It accepts only
+smaller compressed streams, verifies every entry's content and ZIP metadata,
+and retains the smaller aligned candidate. The ZIP compression method is never
+changed. For PNG files referenced exclusively by drawable or mipmap resources
+in the compiled resource table, Oxipng with Zopfli also optimizes IDAT, including
+STORE PNGs. The original non-IDAT chunks (including Android NinePatch and color
+metadata) and decoded pixel samples must remain identical. Animated, interlaced,
+16-bit, unknown-chunk and oversized PNGs are kept unchanged, as are raw resources
+and assets. Only a smaller packed entry is accepted.
+ZIP64 and unsupported or encrypted archives fail closed. Module ZIPs receive
+the same optimization without modifying the signed APKs inside them.
+The default dev profile skips the extra compression pass without skipping alignment or signing. The profile, encoder source and Pixi lock participate in the build input identity; unchanged release inputs reuse their finalized assets. Update explicitly selects release and rejects dev plans.
+External mirrored APKs are never rewritten.

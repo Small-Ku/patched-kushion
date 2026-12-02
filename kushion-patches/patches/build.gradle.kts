@@ -30,6 +30,13 @@ tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach {
 
 // Preserve the template's required notices in the distributed patch bundle.
 tasks.processResources {
+    val artworkDirectory = providers.gradleProperty("knitArtworkDirectory")
+    from(artworkDirectory)
+    doFirst {
+        check(artworkDirectory.isPresent && file(artworkDirectory.get()).resolve("knit").isDirectory) {
+            "Run scripts/prepare_knit_artwork.py and supply -PknitArtworkDirectory before building"
+        }
+    }
     from(rootProject.file("NOTICE")) { into("META-INF/patched-kushion") }
     from(rootProject.file("../LICENSE")) { into("META-INF/patched-kushion") }
 }

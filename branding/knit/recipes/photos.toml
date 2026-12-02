@@ -1,0 +1,45 @@
+name = "KnitPhotos"
+status = "candidate"
+[[patches]]
+name = "Blue pinwheel blade"
+color = "4285F4"
+rotation = 0
+center = [-0.29,0.56]
+outer = {type="bezier",start=[0.255,-0.51],segments=[[[0.12,-0.54],[-0.13,-0.43],[-0.23,-0.23]],[[-0.42,0.05],[-0.27,0.42],[0.01,0.54]],[[0.14,0.61],[0.25,0.59],[0.26,0.45]],[[0.28,0.17],[0.28,-0.31],[0.255,-0.51]]]}
+shoulder = 0.24
+height = 0.35
+bottom = -0.23
+crown = 0.16
+
+[[patches]]
+name = "Red pinwheel blade"
+color = "EA4335"
+rotation = -90
+center = [-0.29,0.56]
+outer = {type="bezier",start=[0.255,-0.51],segments=[[[0.12,-0.54],[-0.13,-0.43],[-0.23,-0.23]],[[-0.42,0.05],[-0.27,0.42],[0.01,0.54]],[[0.14,0.61],[0.25,0.59],[0.26,0.45]],[[0.28,0.17],[0.28,-0.31],[0.255,-0.51]]]}
+shoulder = 0.24
+height = 0.35
+bottom = -0.23
+crown = 0.16
+
+[[patches]]
+name = "Yellow pinwheel blade"
+color = "FBBC04"
+rotation = -180
+center = [-0.29,0.56]
+outer = {type="bezier",start=[0.255,-0.51],segments=[[[0.12,-0.54],[-0.13,-0.43],[-0.23,-0.23]],[[-0.42,0.05],[-0.27,0.42],[0.01,0.54]],[[0.14,0.61],[0.25,0.59],[0.26,0.45]],[[0.28,0.17],[0.28,-0.31],[0.255,-0.51]]]}
+shoulder = 0.24
+height = 0.35
+bottom = -0.23
+crown = 0.16
+
+[[patches]]
+name = "Green pinwheel blade"
+color = "34A853"
+rotation = -270
+center = [-0.29,0.56]
+outer = {type="bezier",start=[0.255,-0.51],segments=[[[0.12,-0.54],[-0.13,-0.43],[-0.23,-0.23]],[[-0.42,0.05],[-0.27,0.42],[0.01,0.54]],[[0.14,0.61],[0.25,0.59],[0.26,0.45]],[[0.28,0.17],[0.28,-0.31],[0.255,-0.51]]]}
+shoulder = 0.24
+height = 0.35
+bottom = -0.23
+crown = 0.16

@@ -1,0 +1,15 @@
+name = "Knitstagram"
+status = "accepted-shape"
+background = "retro-camera"
+[[patches]]
+name = "Continuous padded optical lens"
+color = "48454D"
+outer = {type="circle",radius=0.90}
+bottom = -0.28
+optical_lens = true
+optical_roughness = 0.27
+core_strength = 1.0
+rounded_bezel = [0.84,0.64,0.18]
+# Normalized radius and world-space height of the continuous cross-section.
+profile = [[0.0,0.54],[0.19,0.51],[0.25,0.43],[0.30,0.38],[0.34,0.40],[0.48,0.48],[0.56,0.48],[0.60,0.39],[0.64,0.36],[0.68,0.40],[0.73,0.51],[0.78,0.60],[0.84,0.64]]
+optical_palette = [[0.0,"252F48"],[0.19,"252E47"],[0.25,"0E1221"],[0.30,"101826"],[0.34,"2B425C"],[0.43,"314763"],[0.50,"293852"],[0.56,"3D5B73"],[0.60,"14232E"],[0.65,"11151E"],[0.72,"36363F"]]

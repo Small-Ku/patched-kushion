@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset PACKAGING_PROFILE
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
@@ -92,6 +93,34 @@ printf '%s\n' '{"schemaVersion":1,"variants":{}}' > "$tmp/state.json"
 PATH="$tmp/bin:$PATH" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state.json" --output "$tmp/plan.json" --repository example/patched-kushion > "$tmp/matrix.json"
+# Packaging profile changes final asset identity, not the upstream/patch inputs.
+jq -e '.packagingProfile == "dev" and all(.desired[]; .packagingProfile == "dev")' "$tmp/plan.json" >/dev/null
+PACKAGING_PROFILE=release PATH="$tmp/bin:$PATH" python3 "$root/scripts/pipeline_plan.py" \
+  --config "$root/config.toml" --state "$tmp/state.json" --output "$tmp/plan-release.json" \
+  --repository example/patched-kushion > "$tmp/matrix-release.json"
+python3 - "$tmp/plan.json" "$tmp/plan-release.json" <<'PY_PROFILE'
+import json, sys
+from pathlib import Path
+a,b=(json.loads(Path(p).read_text()) for p in sys.argv[1:])
+assert b["packagingProfile"]=="release"
+assert a["generation"]!=b["generation"]
+dev={r["key"]:r for r in a["desired"]}
+rel={r["key"]:r for r in b["desired"]}
+assert dev.keys()==rel.keys()
+for k in dev:
+    x,y=dev[k],rel[k]
+    assert y["packagingProfile"]=="release"
+    assert x["inputId"]!=y["inputId"]
+    for field in ("patchProfileHash","patchAssetHash","sourcePolicyHash","stockPolicyHash"):
+        assert x[field]==y[field],(k,field)
+assert all(v["packagingProfile"]=="release" for t in b["targets"] for ar in t["arches"] for v in ar["variants"])
+PY_PROFILE
+if PACKAGING_PROFILE=unknown python3 "$root/scripts/pipeline_plan.py" --state "$tmp/state.json" --output "$tmp/invalid.json" --repository example/patched-kushion; then
+  echo "Invalid packaging profile accepted" >&2
+  exit 1
+fi
+[ ! -e "$tmp/invalid.json" ]
+
 expected_variants=$(python3 - "$tmp/plan.json" "$root/config.toml" <<'PY_EXPECTED'
 import json
 import sys
@@ -167,7 +196,8 @@ koutube_module_profile=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--mod
 koutube_apk_assets=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--apk")|.patchAssetHash' "$tmp/plan.json")
 koutube_module_assets=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--module")|.patchAssetHash' "$tmp/plan.json")
 [ -n "$koutube_apk_profile" ] && [ "$koutube_apk_profile" != "$koutube_module_profile" ]
-[ -n "$koutube_apk_assets" ] && [ "$koutube_apk_assets" = "$koutube_module_assets" ]
+# The non-root APK includes the same-source Knit bundle; the module does not.
+[ -n "$koutube_apk_assets" ] && [ -n "$koutube_module_assets" ] && [ "$koutube_apk_assets" != "$koutube_module_assets" ]
 [ "$(jq -r '[.desired[].publishConsistency] | unique | join(",")' "$tmp/plan.json")" = target ]
 
 jq '{tag_name:"42",assets:(.desired|to_entries|map({id:(900+.key),name:(.value.key+".apk")}))}' "$tmp/plan.json" > "$tmp/release42.json"
@@ -245,18 +275,17 @@ left = {row['key']: row for row in one['desired']}
 right = {row['key']: row for row in two['desired']}
 for key, before in left.items():
     after = right[key]
-    if before['target'] == 'KouPhotos':
-        assert before['identityPatches']['kind'] == 'in-repo'
-        assert before['identityPatches']['sha256'] != after['identityPatches']['sha256']
+    if before['mode'] == 'apk' and before['target'] in {'KouTube', 'KouMusik', 'KouPhotos', 'KouInstagram', 'KouMessenger'}:
+        assert before['kushionPatches']['kind'] == 'in-repo'
+        assert before['kushionPatches']['sha256'] != after['kushionPatches']['sha256']
         assert before['inputId'] != after['inputId']
         assert before['candidateInputIds'] != after['candidateInputIds']
         assert before['patchAssetHash'] != after['patchAssetHash']
-        if before['mode'] == 'apk':
-            assert before['patchProfileHash'] != after['patchProfileHash']
-        else:
-            assert before['patchProfileHash'] == after['patchProfileHash']
+        assert before['patchProfileHash'] != after['patchProfileHash']
     else:
+        assert before.get('kushionPatches') is None
         assert before['inputId'] == after['inputId']
+        assert before['patchAssetHash'] == after['patchAssetHash']
         assert before['patchProfileHash'] == after['patchProfileHash']
 PYOWN
 

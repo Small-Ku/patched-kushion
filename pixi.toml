@@ -7,9 +7,12 @@ requires-pixi = ">=0.76.2"
 [dependencies]
 python = "*"
 graalvm = ">=25.2.4,<26"
+oxipng = "==10.2.1"
 
 [pypi-dependencies]
 fdroidserver = ">=2.4.5, <3"
+pillow = ">=12.3, <13"
+zopfli = "==0.2.3.post1"
 
 [activation.env]
 ANDROID_BUILD_TOOLS_VERSION = "36.0.0"

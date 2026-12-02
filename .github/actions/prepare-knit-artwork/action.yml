@@ -1,0 +1,52 @@
+name: Restore or Generate Knit Artwork
+description: Cache only the Android resources derived from the pinned artwork sources.
+runs:
+  using: composite
+  steps:
+    - name: Compute Knit Artwork Key
+      id: identity
+      shell: bash
+      run: echo "key=$(python3 scripts/prepare_knit_artwork.py --key)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Generated Artwork
+      id: artwork
+      uses: actions/cache/restore@v6
+      with:
+        path: kushion-patches/patches/build/knit-artwork/${{ steps.identity.outputs.key }}
+        key: knit-artwork-${{ steps.identity.outputs.key }}
+
+    - name: Install Pinned Blender on Cache Miss
+      if: steps.artwork.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        blender="$RUNNER_TEMP/knit-blender"
+        mkdir -p "$blender"
+        archive=blender-5.3.0-linux-x64.tar.xz
+        # The project download host may reject hosted runners. Use the
+        # official mirror service and listed mirrors, with the same pin.
+        downloaded=false
+        for base in \
+          https://mirror.blender.org/release/Blender5.3 \
+          https://mirror.dotsrc.org/blender/release/Blender5.3 \
+          https://mirror.nju.edu.cn/blender/blender-release/Blender5.3; do
+          if curl --fail --location --retry 2 --connect-timeout 20 --max-time 300 --output "$blender/$archive" "$base/$archive" &&
+             echo "dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05  $blender/$archive" | sha256sum --check; then
+            downloaded=true
+            break
+          fi
+        done
+        [ "$downloaded" = true ]
+        tar -xJf "$blender/$archive" -C "$blender" --strip-components=1
+        echo "KNIT_BLENDER=$blender/blender" >> "$GITHUB_ENV"
+
+    - name: Prepare and Validate Artwork
+      shell: bash
+      run: python3 scripts/prepare_knit_artwork.py
+
+    - name: Save Generated Artwork
+      if: steps.artwork.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: kushion-patches/patches/build/knit-artwork/${{ steps.identity.outputs.key }}
+        key: knit-artwork-${{ steps.identity.outputs.key }}

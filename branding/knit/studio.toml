@@ -1,0 +1,20 @@
+[renderer]
+version = "5.3.0"
+
+[material]
+uv_per_unit = 0.176
+displacement = 0.028
+normal_strength = 0.65
+
+[canvas]
+dp = 108
+camera_scale = 4.100863933563232
+master_pixels = 1080
+safe_diameter_dp = 66
+mask_viewport_dp = 72
+background = "F4EDE3"
+
+[shadow]
+angle_from_vertical = 25
+opacity = 0.35
+soften_pixels = 72

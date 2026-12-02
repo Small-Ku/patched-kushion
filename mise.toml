@@ -1,0 +1,3 @@
+[tasks.knit-artwork]
+description = "Generate a Knit launcher icon in an explicit output directory"
+run = "pixi run --locked python branding/knit/generator/generate.py"

@@ -1,0 +1,12 @@
+name = "KnitMusic"
+status = "candidate"
+scale = 0.86
+[[patches]]
+name = "Padded play disc"
+color = "E32329"
+outer = {type="superellipse",a=1.16,b=1.12,power=2.15}
+hole = {type="polygon",points=[[-0.27,-0.43],[0.47,0.0],[-0.27,0.43]],round=0.18}
+shoulder = 0.38
+height = 0.39
+bottom = -0.27
+crown = 0.13
