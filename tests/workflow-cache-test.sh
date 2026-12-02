@@ -12,8 +12,10 @@ source_key=$(grep 'key: patched-kushion-source-v3-' .github/workflows/build.yml 
 stock_key=$(grep 'key: patched-kushion-stock-v3-' .github/workflows/build-arch.yml | head -1)
 [[ "$stock_key" == *'inputs.source_cache_key'* ]]
 [[ "$stock_key" == *'inputs.stock_policy_hash'* ]]
-patch_key=$(grep 'key: patched-kushion-patch-v3-' .github/workflows/build-arch.yml | head -1)
-[[ "$patch_key" == *'steps.variant.outputs.input_id'* ]]
+patch_key=$(grep 'key: patched-kushion-patch-v4-' .github/workflows/build-arch.yml | head -1)
+[[ "$patch_key" != *'steps.variant.outputs.input_id'* ]]
+[[ "$patch_key" == *'matrix.variant.patchProfileHash'* ]]
+[[ "$patch_key" == *'inputs.branch_key'* ]]
 [[ "$patch_key" == *'steps.patch_identity.outputs.stock_sha'* ]]
 [[ "$patch_key" == *'steps.patch_identity.outputs.signing_sha'* ]]
 [[ "$patch_key" != *'release_tag'* ]]

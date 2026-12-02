@@ -311,7 +311,7 @@ assert "patched-kushion-source-v3-" in build_workflow
 assert "actions/cache/restore@v6" in build_arch_workflow
 assert "actions/cache/save@v6" in build_arch_workflow
 assert "patched-kushion-stock-v3-" in build_arch_workflow
-assert "patched-kushion-patch-v3-" in build_arch_workflow
+assert "patched-kushion-patch-v4-" in build_arch_workflow
 assert "cache_handoff.py source" in build_workflow
 assert "cache_handoff.py stock" in build_arch_workflow
 assert "cache_handoff.py patch" in build_arch_workflow

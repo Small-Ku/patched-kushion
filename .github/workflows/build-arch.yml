@@ -481,6 +481,12 @@ jobs:
           else
             actual=$(python3 scripts/stock_cache.py identity --root stock-input --target '${{ inputs.target }}' --version '${{ inputs.version }}' --arch '${{ inputs.arch }}' --source-key '${{ inputs.source_cache_key }}')
           fi
+          # Immediate stock handoffs can carry a composition report that Patch
+          # forwards verbatim. Bind it as well as the APK digest.
+          if [ -f stock-input/stock.standalone-selection.json ]; then
+            selection_sha=$(sha256sum stock-input/stock.standalone-selection.json | awk '{print toupper($1)}')
+            actual=$(printf '%s\n%s\n' "$actual" "$selection_sha" | sha256sum | awk '{print toupper($1)}')
+          fi
           signing_sha=$(sha256sum signing/package/package.p12 | awk '{print toupper($1)}')
           test -n "$signing_sha" || { echo >&2 "Could not fingerprint patch signing identity"; exit 1; }
           echo "stock_sha=$actual" >> "$GITHUB_OUTPUT"
@@ -496,13 +502,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: patch-result
-          key: patched-kushion-patch-v3-${{ steps.variant.outputs.input_id }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}
+          key: patched-kushion-patch-v4-${{ inputs.branch_key }}-${{ matrix.variant.patchProfileHash }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}
 
       - name: Record Patch Cache Restore
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && inputs.force_build != true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/cache_metrics.py record --clock .patch-restore.clock --root patch-result --report patch-cache-metrics.json --stage patch --operation restore --hit '${{ steps.patch_cache.outputs.cache-hit }}' --key 'patched-kushion-patch-v3-${{ steps.variant.outputs.input_id }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}'
+        run: python3 scripts/cache_metrics.py record --clock .patch-restore.clock --root patch-result --report patch-cache-metrics.json --stage patch --operation restore --hit '${{ steps.patch_cache.outputs.cache-hit }}' --key 'patched-kushion-patch-v4-${{ inputs.branch_key }}-${{ matrix.variant.patchProfileHash }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}'
 
       - name: Validate Patch Result Cache
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && steps.patch_cache.outputs.cache-hit == 'true'
@@ -663,13 +669,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: patch-result
-          key: patched-kushion-patch-v3-${{ steps.variant.outputs.input_id }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}
+          key: patched-kushion-patch-v4-${{ inputs.branch_key }}-${{ matrix.variant.patchProfileHash }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}
 
       - name: Record Patch Cache Save
         if: steps.variant.outputs.reuse != 'true' && inputs.force_build != true && steps.patch_cache.outputs.cache-hit != 'true' && steps.patch_apply.outputs.exit_code == '0' && !hashFiles('patch-result/skip.json')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/cache_metrics.py record --clock .patch-save.clock --root patch-result --report patch-cache-metrics.json --stage patch --operation save --key 'patched-kushion-patch-v3-${{ steps.variant.outputs.input_id }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}'
+        run: python3 scripts/cache_metrics.py record --clock .patch-save.clock --root patch-result --report patch-cache-metrics.json --stage patch --operation save --key 'patched-kushion-patch-v4-${{ inputs.branch_key }}-${{ matrix.variant.patchProfileHash }}-${{ steps.patch_identity.outputs.stock_sha }}-${{ steps.patch_identity.outputs.signing_sha }}'
 
       - name: Summarize Late Materialization
         if: always()
