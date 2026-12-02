@@ -467,7 +467,7 @@ def source_policy_hash(
     source_cfg = {
         key: value
         for key, value in target_cfg.items()
-        if key in {"pkg-name", "dpi", "enable-aptoide", "enable-apkpure"}
+        if key in {"pkg-name", "dpi", "enable-aptoide", "enable-apkpure", "enable-googleplay"}
         or key.endswith("-dlurl")
     }
     signatures = config.get("upstream-signatures", {})
@@ -591,6 +591,7 @@ def main() -> None:
         target_cfg.setdefault("pkg-name", str(app_cfg.get("upstream-package") or ""))
         target_cfg.setdefault("enable-aptoide", global_cfg.get("enable-aptoide", True))
         target_cfg.setdefault("enable-apkpure", global_cfg.get("enable-apkpure", True))
+        target_cfg.setdefault("enable-googleplay", global_cfg.get("enable-googleplay", True))
         publish_consistency = str(target_cfg.get("publish-consistency", global_cfg.get("publish-consistency", "variant")))
         if publish_consistency not in {"variant", "target", "global"}:
             block_target(target, f"publish-consistency must be variant, target, or global (got {publish_consistency!r})")

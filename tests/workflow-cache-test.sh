@@ -24,10 +24,36 @@ patch_key=$(grep 'key: patched-kushion-patch-v3-' .github/workflows/build-arch.y
 [[ "$arch" == *"cache_handoff.py patch"* ]]
 
 python3 - <<'PYORDER'
+import re
 from pathlib import Path
 
 build = Path('.github/workflows/build.yml').read_text()
 arch = Path('.github/workflows/build-arch.yml').read_text()
+# Pruning, normal source restore/save and stock fallback must agree on the
+# implementation fingerprint, including every out-of-line source adapter.
+source_hashes = [
+    re.search(r"hashFiles\(([^\n]+?)\)", line).group(1)
+    for workflow in (build, arch)
+    for line in workflow.splitlines()
+    if ('patched-kushion-source-v3-' in line or '--source-impl-hash' in line)
+    and 'hashFiles(' in line
+]
+assert len(source_hashes) == 7, source_hashes
+assert len(set(source_hashes)) == 1, source_hashes
+for adapter in ('googleplay', 'apkfab_inventory', 'apkpure_inventory', 'aptoide_inventory'):
+    assert f"'scripts/{adapter}.py'" in source_hashes[0], adapter
+# Prepared Stock cannot bypass a changed acquisition implementation through
+# the planner's stock-cache fast path.
+stock_hashes = [
+    re.search(r"hashFiles\(([^\n]+?)\)", line).group(1)
+    for workflow in (build, arch)
+    for line in workflow.splitlines()
+    if ('patched-kushion-stock-v3-' in line or '--stock-impl-hash' in line)
+    and 'hashFiles(' in line
+]
+assert len(stock_hashes) == 5, stock_hashes
+assert len(set(stock_hashes)) == 1, stock_hashes
+assert set(source_hashes[0].split(', ')) <= set(stock_hashes[0].split(', '))
 
 source = build[build.index('  source:\n'):build.index('  collect:\n')]
 assert source.index('Restore Acquired Source Cache') < source.index('Set Up Locked Toolchain')
