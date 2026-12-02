@@ -54,6 +54,10 @@ source_cache_after_patch=$(scripts/version_fanout.py candidates --graph "$tmp/gr
 
 arches_stock_policy_changed=$(jq -c '.[0].stockPolicyHash="different-stock-policy"' <<<"$arches_reuse")
 source_cache_after_stock_policy=$(scripts/version_fanout.py candidates --graph "$tmp/graph.json" --arches-json "$arches_stock_policy_changed" | jq -r '.[]|select(.version=="2.0")|.sourceCacheKey')
-[ "$source_cache_after_stock_policy" != "$source_cache" ]
+[ "$source_cache_after_stock_policy" = "$source_cache" ]
+
+arches_source_policy_changed=$(jq -c '.[0].variants[0].sourcePolicyHash="different-composition-or-acquisition-policy"' <<<"$arches_reuse")
+source_cache_after_source_policy=$(scripts/version_fanout.py candidates --graph "$tmp/graph.json" --arches-json "$arches_source_policy_changed" | jq -r '.[]|select(.version=="2.0")|.sourceCacheKey')
+[ "$source_cache_after_source_policy" != "$source_cache" ]
 
 echo 'version fanout test passed'

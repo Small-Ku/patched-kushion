@@ -13,9 +13,8 @@ from typing import Any
 
 from cache_handoff import load, sha256
 from stock_bundle import BUILD_TO_ANDROID_ABI
+from stock_policy import POLICY
 
-POLICY = {"schemaVersion": 3, "maxPreparedBytes": 64 * 1024 * 1024,
-          "largeInput": "normalized-source", "merger": "APKEditor"}
 SOURCE_PREFIX = "patched-kushion-source-v3-"
 STOCK_PREFIX = "patched-kushion-stock-v3-"
 

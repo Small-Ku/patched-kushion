@@ -68,10 +68,9 @@ def candidate_rows(graph: dict[str, Any], arches: list[Any] | None = None) -> li
             if len(stock_policies) != 1:
                 raise SystemExit(f"version {version!r}: expected one stock policy hash, got {len(stock_policies)}")
             candidate["sourceCacheKey"] = sha_json({
-                "schemaVersion": 2,
+                "schemaVersion": 3,
                 "version": version,
                 "sourcePolicyHash": next(iter(source_policies)),
-                "stockPolicyHash": next(iter(stock_policies)),
                 "arches": sorted(source_arches, key=lambda row: (row["arch"], row["priority"])),
             })
             candidate["allReusable"] = bool(expanded) and all(isinstance(variant.get("reuse"), dict) for variant in expanded)

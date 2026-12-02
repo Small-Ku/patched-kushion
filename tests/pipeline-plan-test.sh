@@ -159,7 +159,7 @@ expected_branches=$(jq '[.availability[] | .availableArches | length] | add' "$t
 [ "$(jq -r '.desired[0].cli.assetName' "$tmp/plan.json")" = morphe-desktop-1.13.0-all.jar ]
 [ "$(jq -r '[.desired[]|select(.target=="KouPhotos")|.sourcePriority] | unique | join(",")' "$tmp/plan.json")" = desired ]
 
-# Split composition changes Stock identity for that target only.
+# Split composition affects both Source ranking and Stock for that target.
 python3 - "$root/config.toml" "$tmp/minimal.toml" <<'PY_SPLIT_POLICY'
 import sys
 from pathlib import Path
@@ -179,6 +179,13 @@ preserve_photos=$(jq -r '.desired[]|select(.key=="kouphotos--arm64-v8a--apk")|.s
 minimal_photos=$(jq -r '.desired[]|select(.key=="kouphotos--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan-minimal.json")
 [ "$preserve_koutube" != "$minimal_koutube" ]
 [ "$preserve_photos" = "$minimal_photos" ]
+python3 - "$tmp/plan.json" "$tmp/plan-minimal.json" <<'PYSOURCE'
+import json, sys
+before, after = (json.load(open(p)) for p in sys.argv[1:])
+a = {r['key']: r for r in before['desired']}
+b = {r['key']: r for r in after['desired']}
+assert {r['target'] for key, r in a.items() if r['sourcePolicyHash'] != b[key]['sourcePolicyHash']} == {'KouTube'}
+PYSOURCE
 
 # A single target with no compatible patch version is isolated from the rest of
 # the plan. Other targets remain schedulable and the blocked reason is retained
