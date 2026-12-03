@@ -20,7 +20,9 @@ KNIT_TARGETS = {
 
 def source_digest(root: Path = SOURCE) -> str:
     digest = hashlib.sha256()
-    for file in sorted(root.rglob("*")):
+    # Use POSIX Path component ordering on every host (Windows Path sorts
+    # case-insensitively). Preserve the existing Linux digest contract.
+    for file in sorted(root.rglob("*"), key=lambda path: path.relative_to(root).parts):
         if not file.is_file() or any(part in {"build", ".gradle", ".kotlin"} for part in file.relative_to(root).parts):
             continue
         digest.update(file.relative_to(root).as_posix().encode() + b"\0")

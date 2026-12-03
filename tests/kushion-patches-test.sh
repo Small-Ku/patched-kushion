@@ -59,6 +59,17 @@ with tempfile.TemporaryDirectory() as directory:
     second = kushion.source_digest(source)
     (source/'build').mkdir(); (source/'build'/'output.mpp').write_bytes(b'generated')
     assert kushion.source_digest(source) == second
+    # The canonical order is case-sensitive component order, not native
+    # Path ordering or flattened path-string ordering.
+    import hashlib
+    (source/'Z-dir').mkdir(); (source/'Z-dir'/'a.kt').write_bytes(b'nested')
+    (source/'Z-dir.kt').write_bytes(b'flat')
+    (source/'a.kt').write_bytes(b'lower')
+    expected = hashlib.sha256()
+    for name in ('Z-dir/a.kt', 'Z-dir.kt', 'a.kt', 'patch.kt'):
+        expected.update(name.encode() + b'\0' + (source/name).read_bytes() + b'\0')
+    expected.update(Path('LICENSE').read_bytes())
+    assert kushion.source_digest(source) == expected.hexdigest()
     # Mirror actions/download-artifact's production layout: it expands the
     # uploaded artifact files directly under the configured path. Keep that
     # path separate from the checked-out source tree that source_digest hashes.
