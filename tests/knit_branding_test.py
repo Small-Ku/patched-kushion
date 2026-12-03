@@ -93,13 +93,13 @@ def main() -> None:
     import validate_knit_branding
 
     config = tomllib.loads((ROOT / "config.toml").read_text())["apps"]
-    artwork = {"KouTube": "tube", "KouMusik": "music", "KouPhotos": "photos",
-               "KouInstagram": "instagram", "KouMessenger": "messenger"}
+    artwork = {"KnitTube": "tube", "KnitMusic": "music", "KnitPhotos": "photos",
+               "Knitstagram": "instagram", "Knittenger": "messenger"}
     for target, (package, name) in kushion_patches.KNIT_TARGETS.items():
         assert config[target]["package-name"] == package
         assert config[target]["display-name"] == name
         assert kushion_patches.planned_bundle(target, "apk", package, None)["kind"] == "in-repo"
-        assert kushion_patches.planned_bundle(target, "module", package, None) is None
+        assert kushion_patches.planned_bundle(target, "module", package, None)["kind"] == "in-repo"
         recipe = tomllib.loads((ROOT / "branding/knit/recipes" / (artwork[target]+".toml")).read_text())
         assert recipe["name"] == name
 
@@ -117,12 +117,29 @@ def main() -> None:
             fixture.write_bytes(b"fixture")
             with contextlib.redirect_stdout(output):
                 validate_knit_branding.main()
+            upstream = config[target]["upstream-package"]
+            validate_knit_branding.run = lambda *command, p=upstream, n=name: (
+                RESOURCE_OUTPUT if "resources" in command else manifest_output(p, n)
+            )
+            sys.argv = ["validate_knit_branding.py", "--apk", str(fixture), "--target", target,
+                        "--mode", "module", "--package", upstream, "--aapt", "aapt", "--aapt2", "aapt2"]
+            with contextlib.redirect_stdout(output):
+                validate_knit_branding.main()
+            validate_knit_branding.run = lambda *command, p=package, n=name: (
+                RESOURCE_OUTPUT if "resources" in command else manifest_output(p, n)
+            )
+            try:
+                validate_knit_branding.main()
+            except SystemExit as exc:
+                assert "APK package mismatch" in str(exc)
+            else:
+                raise AssertionError("module validator accepted distribution package")
 
         validate_knit_branding.run = lambda *command: (
             RESOURCE_OUTPUT if "resources" in command
-            else manifest_output("de.kwoo.shion.music", "KouMusik")
+            else manifest_output("de.kwoo.shion.music", "Wrong launcher label")
         )
-        sys.argv = ["validate_knit_branding.py", "--apk", str(fixture), "--target", "KouMusik",
+        sys.argv = ["validate_knit_branding.py", "--apk", str(fixture), "--target", "KnitMusic",
                     "--package", "de.kwoo.shion.music", "--aapt", "aapt", "--aapt2", "aapt2"]
         try:
             validate_knit_branding.main()

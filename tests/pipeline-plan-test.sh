@@ -141,30 +141,30 @@ expected_branches=$(jq '[.availability[] | .availableArches | length] | add' "$t
 [ "$(jq '.matrix|length' "$tmp/plan.json")" -eq "$expected_variants" ]
 [ "$(jq '.branches|length' "$tmp/plan.json")" -eq "$expected_branches" ]
 [ "$(jq '.desired|length' "$tmp/plan.json")" -eq "$expected_variants" ]
-[ "$(jq '[.include[] | select(.target=="KouPhotos") | .arches[] | select(.arch=="arm64-v8a") | .variants[]] | length' "$tmp/matrix.json")" -eq 2 ]
+[ "$(jq '[.include[] | select(.target=="KnitPhotos") | .arches[] | select(.arch=="arm64-v8a") | .variants[]] | length' "$tmp/matrix.json")" -eq 2 ]
 [ "$(jq -r .releaseTag "$tmp/plan.json")" = 42 ]
-[ "$(jq '[.desired[]|select(.target=="KouTube")]|length' "$tmp/plan.json")" -eq 10 ]
-[ "$(jq -r '.availability[]|select(.target=="KouTube")|.versionCandidates|join(",")' "$tmp/plan.json")" = 20.14.43,20.13.41 ]
-[ "$(jq -r '.desired[]|select(.target=="KouTube")|.candidateInputIds|keys|sort|join(",")' "$tmp/plan.json" | head -1)" = 20.13.41,20.14.43 ]
-[ "$(jq '[.desired[]|select(.target=="KouMusik")]|length' "$tmp/plan.json")" -eq 2 ]
+[ "$(jq '[.desired[]|select(.target=="KnitTube")]|length' "$tmp/plan.json")" -eq 10 ]
+[ "$(jq -r '.availability[]|select(.target=="KnitTube")|.versionCandidates|join(",")' "$tmp/plan.json")" = 20.14.43,20.13.41 ]
+[ "$(jq -r '.desired[]|select(.target=="KnitTube")|.candidateInputIds|keys|sort|join(",")' "$tmp/plan.json" | head -1)" = 20.13.41,20.14.43 ]
+[ "$(jq '[.desired[]|select(.target=="KnitMusic")]|length' "$tmp/plan.json")" -eq 2 ]
 [ "$(jq '[.desired[]|select(.target=="KouThreads" or .target=="KouFacebook")]|length' "$tmp/plan.json")" -eq 0 ]
-[ "$(jq '[.desired[]|select(.target=="KouPhotos")]|length' "$tmp/plan.json")" -eq 10 ]
+[ "$(jq '[.desired[]|select(.target=="KnitPhotos")]|length' "$tmp/plan.json")" -eq 10 ]
 [ "$(jq '[.desired[]|select(.arch=="all")]|length' "$tmp/plan.json")" -eq 0 ]
-[ "$(jq '[.desired[]|select(.target=="KouPhotos" and .arch=="universal")]|length' "$tmp/plan.json")" -eq 2 ]
-[ "$(jq '[.desired[]|select(.target=="KouPhotos" and .optional==true)]|length' "$tmp/plan.json")" -eq 10 ]
-[ "$(jq -r '[.desired[]|select(.target=="KouPhotos")][0].version' "$tmp/plan.json")" = 7.87.0.957333026 ]
-[ -z "$(jq -r '.availability[]|select(.target=="KouPhotos")|.missingArches|join(",")' "$tmp/plan.json")" ]
-[ "$(jq -r '.availability[]|select(.target=="KouPhotos")|.archPolicy' "$tmp/plan.json")" = auto ]
-[ "$(jq -r '.availability[]|select(.target=="KouPhotos")|.availableArches|join(",")' "$tmp/plan.json")" = universal,arm64-v8a,arm-v7a,x86_64,x86 ]
+[ "$(jq '[.desired[]|select(.target=="KnitPhotos" and .arch=="universal")]|length' "$tmp/plan.json")" -eq 2 ]
+[ "$(jq '[.desired[]|select(.target=="KnitPhotos" and .optional==true)]|length' "$tmp/plan.json")" -eq 10 ]
+[ "$(jq -r '[.desired[]|select(.target=="KnitPhotos")][0].version' "$tmp/plan.json")" = 7.87.0.957333026 ]
+[ -z "$(jq -r '.availability[]|select(.target=="KnitPhotos")|.missingArches|join(",")' "$tmp/plan.json")" ]
+[ "$(jq -r '.availability[]|select(.target=="KnitPhotos")|.archPolicy' "$tmp/plan.json")" = auto ]
+[ "$(jq -r '.availability[]|select(.target=="KnitPhotos")|.availableArches|join(",")' "$tmp/plan.json")" = universal,arm64-v8a,arm-v7a,x86_64,x86 ]
 [ "$(jq -r '.desired[0].cli.assetName' "$tmp/plan.json")" = morphe-desktop-1.13.0-all.jar ]
-[ "$(jq -r '[.desired[]|select(.target=="KouPhotos")|.sourcePriority] | unique | join(",")' "$tmp/plan.json")" = desired ]
+[ "$(jq -r '[.desired[]|select(.target=="KnitPhotos")|.sourcePriority] | unique | join(",")' "$tmp/plan.json")" = desired ]
 
 # Split composition affects both Source ranking and Stock for that target.
 python3 - "$root/config.toml" "$tmp/minimal.toml" <<'PY_SPLIT_POLICY'
 import sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text()
-marker = "[apps.KouTube.build]\n"
+marker = "[apps.KnitTube.build]\n"
 assert marker in source
 Path(sys.argv[2]).write_text(
     source.replace(marker, marker + 'stock-split-policy = "minimal"\n', 1)
@@ -173,18 +173,18 @@ PY_SPLIT_POLICY
 PATH="$tmp/bin:$PATH" python3 "$root/scripts/pipeline_plan.py" \
   --config "$tmp/minimal.toml" \
   --state "$tmp/state.json" --output "$tmp/plan-minimal.json" --repository example/patched-kushion > /dev/null
-preserve_koutube=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan.json")
-minimal_koutube=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan-minimal.json")
-preserve_photos=$(jq -r '.desired[]|select(.key=="kouphotos--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan.json")
-minimal_photos=$(jq -r '.desired[]|select(.key=="kouphotos--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan-minimal.json")
-[ "$preserve_koutube" != "$minimal_koutube" ]
+preserve_knittube=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan.json")
+minimal_knittube=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan-minimal.json")
+preserve_photos=$(jq -r '.desired[]|select(.key=="knitphotos--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan.json")
+minimal_photos=$(jq -r '.desired[]|select(.key=="knitphotos--arm64-v8a--apk")|.stockPolicyHash' "$tmp/plan-minimal.json")
+[ "$preserve_knittube" != "$minimal_knittube" ]
 [ "$preserve_photos" = "$minimal_photos" ]
 python3 - "$tmp/plan.json" "$tmp/plan-minimal.json" <<'PYSOURCE'
 import json, sys
 before, after = (json.load(open(p)) for p in sys.argv[1:])
 a = {r['key']: r for r in before['desired']}
 b = {r['key']: r for r in after['desired']}
-assert {r['target'] for key, r in a.items() if r['sourcePolicyHash'] != b[key]['sourcePolicyHash']} == {'KouTube'}
+assert {r['target'] for key, r in a.items() if r['sourcePolicyHash'] != b[key]['sourcePolicyHash']} == {'KnitTube'}
 PYSOURCE
 
 # A single target with no compatible patch version is isolated from the rest of
@@ -193,18 +193,18 @@ PYSOURCE
 FAIL_PACKAGE=com.instagram.android PATH="$tmp/bin:$PATH" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state.json" --output "$tmp/plan-blocked.json" --repository example/patched-kushion > "$tmp/matrix-blocked.json"
-[ "$(jq '[.blocked[] | select(.target=="KouInstagram" and .status=="blocked")] | length' "$tmp/plan-blocked.json")" -eq 1 ]
-[ "$(jq '[.desired[] | select(.target=="KouInstagram")] | length' "$tmp/plan-blocked.json")" -eq 0 ]
-[ "$(jq '[.desired[] | select(.target=="KouTube")] | length' "$tmp/plan-blocked.json")" -gt 0 ]
+[ "$(jq '[.blocked[] | select(.target=="Knitstagram" and .status=="blocked")] | length' "$tmp/plan-blocked.json")" -eq 1 ]
+[ "$(jq '[.desired[] | select(.target=="Knitstagram")] | length' "$tmp/plan-blocked.json")" -eq 0 ]
+[ "$(jq '[.desired[] | select(.target=="KnitTube")] | length' "$tmp/plan-blocked.json")" -gt 0 ]
 [ "$(jq '.include | length' "$tmp/matrix-blocked.json")" -gt 0 ]
-[ "$(jq -r '.targets[]|select(.target=="KouPhotos")|[.arches[].sourcePriority]|unique|join(",")' "$tmp/plan.json")" = desired ]
-koutube_apk_profile=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--apk")|.patchProfileHash' "$tmp/plan.json")
-koutube_module_profile=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--module")|.patchProfileHash' "$tmp/plan.json")
-koutube_apk_assets=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--apk")|.patchAssetHash' "$tmp/plan.json")
-koutube_module_assets=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--module")|.patchAssetHash' "$tmp/plan.json")
-[ -n "$koutube_apk_profile" ] && [ "$koutube_apk_profile" != "$koutube_module_profile" ]
-# The non-root APK includes the same-source Knit bundle; the module does not.
-[ -n "$koutube_apk_assets" ] && [ -n "$koutube_module_assets" ] && [ "$koutube_apk_assets" != "$koutube_module_assets" ]
+[ "$(jq -r '.targets[]|select(.target=="KnitPhotos")|[.arches[].sourcePriority]|unique|join(",")' "$tmp/plan.json")" = desired ]
+knittube_apk_profile=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--apk")|.patchProfileHash' "$tmp/plan.json")
+knittube_module_profile=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--module")|.patchProfileHash' "$tmp/plan.json")
+knittube_apk_assets=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--apk")|.patchAssetHash' "$tmp/plan.json")
+knittube_module_assets=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--module")|.patchAssetHash' "$tmp/plan.json")
+[ -n "$knittube_apk_profile" ] && [ "$knittube_apk_profile" != "$knittube_module_profile" ]
+# Both modes use the same assets, but preserve distinct patch profiles.
+[ -n "$knittube_apk_assets" ] && [ "$knittube_apk_assets" = "$knittube_module_assets" ]
 [ "$(jq -r '[.desired[].publishConsistency] | unique | join(",")' "$tmp/plan.json")" = target ]
 
 jq '{tag_name:"42",assets:(.desired|to_entries|map({id:(900+.key),name:(.value.key+".apk")}))}' "$tmp/plan.json" > "$tmp/release42.json"
@@ -217,13 +217,13 @@ PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42.json" python3 "$root/script
 [ "$(jq '[.matrix[]|select((.reuseByInputId|length)==1)]|length' "$tmp/plan2.json")" -eq "$expected_variants" ]
 [ "$(jq -r .releaseTag "$tmp/plan2.json")" = 42 ]
 
-jq '.variants["koumusik--arm64-v8a--apk"].inputId="stale" | .complete=false' "$tmp/state-satisfied.json" > "$tmp/state-stale.json"
+jq '.variants["knitmusic--arm64-v8a--apk"].inputId="stale" | .complete=false' "$tmp/state-satisfied.json" > "$tmp/state-stale.json"
 PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42.json" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state-stale.json" --output "$tmp/plan3.json" --repository example/patched-kushion > "$tmp/matrix3.json"
 [ "$(jq '.include|length' "$tmp/matrix3.json")" -eq "$(jq '[.availability[]|select(.forwardProbeLimit>0)]|length' "$tmp/plan3.json")" ]
-[ "$(jq '[.matrix[]|select(.key=="koumusik--arm64-v8a--apk")|.reuseByInputId|length] | add // 0' "$tmp/plan3.json")" -eq 0 ]
-[ "$(jq '[.matrix[]|select(.key!="koumusik--arm64-v8a--apk" and (.reuseByInputId|length)==1)]|length' "$tmp/plan3.json")" -eq $((expected_variants-1)) ]
+[ "$(jq '[.matrix[]|select(.key=="knitmusic--arm64-v8a--apk")|.reuseByInputId|length] | add // 0' "$tmp/plan3.json")" -eq 0 ]
+[ "$(jq '[.matrix[]|select(.key!="knitmusic--arm64-v8a--apk" and (.reuseByInputId|length)==1)]|length' "$tmp/plan3.json")" -eq $((expected_variants-1)) ]
 
 # Rebuild a variant when its GitHub Release asset is missing.
 jq 'del(.assets[0])' "$tmp/release42.json" > "$tmp/release42-missing.json"
@@ -234,23 +234,23 @@ PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42-missing.json" python3 "$roo
 [ "$(jq '[.matrix[]|select((.reuseByInputId|length)==0)]|length' "$tmp/plan4.json")" -eq 1 ]
 
 # A previously patched older compatible version is exposed as a reusable fallback.
-fallback_input=$(jq -r '.desired[]|select(.key=="koutube--arm64-v8a--apk")|.candidateInputIds["20.13.41"]' "$tmp/plan.json")
-jq --arg input "$fallback_input" '.variants["koutube--arm64-v8a--apk"] += {version:"20.13.41",inputId:$input}' "$tmp/state-satisfied.json" > "$tmp/state-fallback.json"
+fallback_input=$(jq -r '.desired[]|select(.key=="knittube--arm64-v8a--apk")|.candidateInputIds["20.13.41"]' "$tmp/plan.json")
+jq --arg input "$fallback_input" '.variants["knittube--arm64-v8a--apk"] += {version:"20.13.41",inputId:$input}' "$tmp/state-satisfied.json" > "$tmp/state-fallback.json"
 PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42.json" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state-fallback.json" --output "$tmp/plan-fallback.json" --repository example/patched-kushion > "$tmp/matrix-fallback.json"
-[ "$(jq -r '.include[]|select(.target=="KouTube")|.arches[]|select(.arch=="arm64-v8a")|.variants[]|select(.mode=="apk")|.reuseByInputId[]|.version' "$tmp/matrix-fallback.json")" = 20.13.41 ]
+[ "$(jq -r '.include[]|select(.target=="KnitTube")|.arches[]|select(.arch=="arm64-v8a")|.variants[]|select(.mode=="apk")|.reuseByInputId[]|.version' "$tmp/matrix-fallback.json")" = 20.13.41 ]
 
 # The per-generation ledger retains every successfully published compatible
 # input, not only the preferred state variant. All matching inputs are offered
 # to version fan-out for reuse on subsequent discovery runs.
-jq '.assets += [{"id":1999,"name":"koutube-v20.13.41.apk"}]' "$tmp/release42.json" > "$tmp/release42-ledger.json"
-jq --arg input "$fallback_input" '.artifactsByInputId={($input):{version:"20.13.41",inputId:$input,target:"KouTube",arch:"arm64-v8a",mode:"apk",assetId:1999,assetName:"koutube-v20.13.41.apk",sha256:"BB",releaseTag:"42"}}' "$tmp/state-satisfied.json" > "$tmp/state-ledger.json"
+jq '.assets += [{"id":1999,"name":"knittube-v20.13.41.apk"}]' "$tmp/release42.json" > "$tmp/release42-ledger.json"
+jq --arg input "$fallback_input" '.artifactsByInputId={($input):{version:"20.13.41",inputId:$input,target:"KnitTube",arch:"arm64-v8a",mode:"apk",assetId:1999,assetName:"knittube-v20.13.41.apk",sha256:"BB",releaseTag:"42"}}' "$tmp/state-satisfied.json" > "$tmp/state-ledger.json"
 PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42-ledger.json" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state-ledger.json" --output "$tmp/plan-ledger.json" --repository example/patched-kushion > "$tmp/matrix-ledger.json"
-[ "$(jq '.matrix[]|select(.key=="koutube--arm64-v8a--apk")|.reuseByInputId|length' "$tmp/plan-ledger.json")" -eq 2 ]
-[ "$(jq -r --arg input "$fallback_input" '.matrix[]|select(.key=="koutube--arm64-v8a--apk")|.reuseByInputId[$input].version' "$tmp/plan-ledger.json")" = 20.13.41 ]
+[ "$(jq '.matrix[]|select(.key=="knittube--arm64-v8a--apk")|.reuseByInputId|length' "$tmp/plan-ledger.json")" -eq 2 ]
+[ "$(jq -r --arg input "$fallback_input" '.matrix[]|select(.key=="knittube--arm64-v8a--apk")|.reuseByInputId[$input].version' "$tmp/plan-ledger.json")" = 20.13.41 ]
 
 # Recover build state from the release when the update-branch write failed.
 gen=$(jq -r .generation "$tmp/plan.json")
@@ -265,7 +265,7 @@ PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42-recover.json" FAKE_RELEASES
 [ "$(jq '[.matrix[]|select((.reuseByInputId|length)==1)]|length' "$tmp/plan5.json")" -eq "$expected_variants" ]
 # Production plans include the exact same-source handoff, not a prior release.
 # Changing only its bytes must invalidate the APK input, patch cache/profile and
-# asset cache while preserving other apps' identities and module patch policy.
+# asset cache for all Knit APK and module variants.
 mkdir -p "$tmp/kushion-patches"
 for revision in one two; do
   printf '%s\n' "own-MPP-$revision" > "$tmp/kushion-patches/kushion-patches.mpp"
@@ -282,7 +282,7 @@ left = {row['key']: row for row in one['desired']}
 right = {row['key']: row for row in two['desired']}
 for key, before in left.items():
     after = right[key]
-    if before['mode'] == 'apk' and before['target'] in {'KouTube', 'KouMusik', 'KouPhotos', 'KouInstagram', 'KouMessenger'}:
+    if before['target'] in {'KnitTube', 'KnitMusic', 'KnitPhotos', 'Knitstagram', 'Knittenger'}:
         assert before['kushionPatches']['kind'] == 'in-repo'
         assert before['kushionPatches']['sha256'] != after['kushionPatches']['sha256']
         assert before['inputId'] != after['inputId']

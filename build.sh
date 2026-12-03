@@ -129,7 +129,7 @@ for table_name in $(toml_get_table_names); do
 			app_args[identity_ptjar]=$identity_patches_jar
 		fi
 		requested_mode=${BUILD_MODE:-$(toml_get "$t" build-mode || echo apk)}
-		if [ "$requested_mode" != module ] && [ "$(python3 scripts/kushion_patches.py supports --target "$table_name")" = true ]; then
+		if [ "$(python3 scripts/kushion_patches.py supports --target "$table_name" --mode "$requested_mode")" = true ]; then
 			if [ -n "${KUSHION_PATCHES_DIR:-}" ]; then
 				kushion_patches_dir=$KUSHION_PATCHES_DIR
 			else
@@ -159,6 +159,7 @@ for table_name in $(toml_get_table_names); do
 	if [ -n "${BUILD_VERSION:-}" ]; then app_args[version]="$BUILD_VERSION"; fi
 	app_args[app_name]=$(toml_get "$t" app-name) || app_args[app_name]=$table_name
 	app_args[patcher_args]=$(toml_get "$t" patcher-args) || app_args[patcher_args]=""
+	app_args[target]=$table_name
 	app_args[table]=$table_name
 	app_args[package_identity]=$(package_identity_for_app "$table_name") || app_args[package_identity]=""
 	app_args[build_mode]=$(toml_get "$t" build-mode) && {
@@ -249,6 +250,7 @@ for table_name in $(toml_get_table_names); do
 	table_name_f=${table_name,,}
 	table_name_f=${table_name_f// /-}
 	app_args[module_prop_name]=$(toml_get "$t" module-prop-name) || app_args[module_prop_name]="${table_name_f}-jhc"
+	app_args[module_update_name]=$(toml_get "$t" module-update-name) || app_args[module_update_name]="${table_name,,}"
 
 	module_prop_name_b=${app_args[module_prop_name]}
 	for app_arch in "${app_arches[@]}"; do

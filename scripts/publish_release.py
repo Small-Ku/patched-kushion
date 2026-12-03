@@ -23,6 +23,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apk_composition import inspect_apk
+from release_state import migrate_release_state
 
 SCHEMA_VERSION = 1
 
@@ -236,11 +237,12 @@ def preferred_result(rows: list[tuple[str, dict[str, Any], Path | None]]) -> tup
 def write_module_updates(repository: str, tag: str, desired_by_key: dict[str, dict[str, Any]], variants: dict[str, Any], outdir: Path, cache: Path) -> None:
     if not tag.isdigit():
         return
+    feeds: dict[str, tuple[tuple[bool, int, bool], dict[str, Any]]] = {}
     for key, item in sorted(desired_by_key.items()):
         if item.get("mode") != "module":
             continue
         state = variants.get(key)
-        if not isinstance(state, dict) or not variant_is_compatible(item, state):
+        if not isinstance(state, dict) or not isinstance(state.get("assetId"), int) or not state.get("assetName"):
             continue
         asset_name = str(state.get("assetName", ""))
         local = cache / asset_name
@@ -263,12 +265,21 @@ def write_module_updates(repository: str, tag: str, desired_by_key: dict[str, di
         if not filename.endswith("-update.json"):
             continue
         version = values.get("version", "")
+        version_code = values.get("versionCode", "")
+        if not version_code.isdigit():
+            raise SystemExit(f"invalid module versionCode in {asset_name}")
         payload = {
             "version": version,
-            "versionCode": int(tag),
-            "zipUrl": f"https://github.com/{repository}/releases/download/{tag}/{asset_name}",
+            "versionCode": int(version_code),
+            "zipUrl": f"https://github.com/{repository}/releases/download/{state.get('releaseTag') or tag}/{asset_name}",
             "changelog": f"https://raw.githubusercontent.com/{repository}/update/build.md",
         }
+        # Some historical architecture variants share an update URL. A stale
+        # retained asset must not displace a compatible result for that URL.
+        priority = (variant_is_compatible(item, state), int(version_code), item.get("arch") == "universal")
+        if filename not in feeds or priority > feeds[filename][0]:
+            feeds[filename] = (priority, payload)
+    for filename, (_, payload) in feeds.items():
         (outdir / filename).write_text(json.dumps(payload, indent=2) + "\n")
 
 
@@ -516,6 +527,7 @@ def main() -> None:
     state = load_json(a.state, {"schemaVersion": 1, "variants": {}})
     if not isinstance(state, dict) or state.get("schemaVersion") != 1 or not isinstance(state.get("variants"), dict):
         raise SystemExit("unsupported build state")
+    state = migrate_release_state(state)
     previous = dict(state.get("variants", {}))
     desired = {str(x["key"]): x for x in plan.get("desired", []) if isinstance(x, dict) and x.get("key")}
     results = load_results(a.artifacts)
