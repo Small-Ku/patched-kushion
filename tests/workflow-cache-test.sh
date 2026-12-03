@@ -12,8 +12,10 @@ source_key=$(grep 'key: patched-kushion-source-v3-' .github/workflows/build.yml 
 stock_key=$(grep 'key: patched-kushion-stock-v3-' .github/workflows/build-arch.yml | head -1)
 [[ "$stock_key" == *'inputs.source_cache_key'* ]]
 [[ "$stock_key" == *'inputs.stock_policy_hash'* ]]
-patch_key=$(grep 'key: patched-kushion-patch-v3-' .github/workflows/build-arch.yml | head -1)
-[[ "$patch_key" == *'steps.variant.outputs.input_id'* ]]
+patch_key=$(grep 'key: patched-kushion-patch-v4-' .github/workflows/build-arch.yml | head -1)
+[[ "$patch_key" != *'steps.variant.outputs.input_id'* ]]
+[[ "$patch_key" == *'matrix.variant.patchProfileHash'* ]]
+[[ "$patch_key" == *'inputs.branch_key'* ]]
 [[ "$patch_key" == *'steps.patch_identity.outputs.stock_sha'* ]]
 [[ "$patch_key" == *'steps.patch_identity.outputs.signing_sha'* ]]
 [[ "$patch_key" != *'release_tag'* ]]
@@ -86,6 +88,11 @@ assert "inputs.source_strategy == 'source-cache'" in stock
 assert "inputs.source_strategy == 'stock-cache'" in stock
 
 patch = arch[arch.index('  patch:\n'):arch.index('  package:\n')]
+identity = patch[patch.index('Resolve Patch Cache Identity'):patch.index('Time Patch Cache Restore')]
+assert 'sha256sum signing/package/package.keystore signing/package/package.p12' in identity
+assert '${APK_KEY_ALIAS:-patched-kushion}' in identity
+assert '${APK_SIGNER_NAME:-patched-kushion}' in identity
+assert 'stock.standalone-selection.json' in identity
 assert patch.index('Restore Patch Result Cache') < patch.index('Set Up Locked Toolchain')
 assert patch.index('Validate Patch Result Cache') < patch.index('Restore Patch Prebuilt Cache')
 
