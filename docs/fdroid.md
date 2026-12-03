@@ -11,11 +11,11 @@ Root module ZIP files are not published to F-Droid.
 A patched app uses `.build`:
 
 ```toml
-[apps.KouTube]
+[apps.KnitTube]
 package-name = "de.kwoo.shion.youtube"
 upstream-package = "com.google.android.youtube"
 
-[apps.KouTube.build]
+[apps.KnitTube.build]
 build-mode = "both"
 ```
 

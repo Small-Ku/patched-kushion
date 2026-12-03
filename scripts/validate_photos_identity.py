@@ -39,13 +39,13 @@ def parse_xmltree(text: str) -> ET.Element:
 
 def validate(manifest: ET.Element) -> None:
     if manifest.get("package") != TARGET:
-        raise ValueError("KouPhotos package contract failed")
+        raise ValueError("KnitPhotos package contract failed")
     providers = [p for p in manifest.findall("./application/provider") if p.get("android:name", "").endswith(".MarsStoreProvider")]
     if len(providers) != 1 or providers[0].get("android:authorities") != MARS:
-        raise ValueError("KouPhotos MarsStoreProvider authority contract failed")
+        raise ValueError("KnitPhotos MarsStoreProvider authority contract failed")
     hosts = [data.get("android:host", "") for data in manifest.findall("./application/*/intent-filter/data")]
     if MARS not in hosts:
-        raise ValueError("KouPhotos linked Mars intent host is missing")
+        raise ValueError("KnitPhotos linked Mars intent host is missing")
     for node in manifest.iter():
         for key in ("android:authorities", "android:host"):
             for value in node.get(key, "").split(';'):
@@ -59,7 +59,7 @@ def main() -> None:
         validate(parse_xmltree(sys.stdin.read()))
     except ValueError as error:
         raise SystemExit(str(error)) from error
-    print("KouPhotos distribution identity contract passed")
+    print("KnitPhotos distribution identity contract passed")
 
 
 if __name__ == "__main__":

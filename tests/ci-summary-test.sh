@@ -14,35 +14,35 @@ cat > "$tmp/plan.json" <<'JSON'
   "releaseTag": "42",
   "generation": "feedfacecafebeef",
   "availability": [
-    {"target":"KouPhotos","versionCandidates":["7.89"],"archPolicy":"auto","availableArches":["universal","arm64-v8a"],"optionalArches":["arm64-v8a"]}
+    {"target":"KnitPhotos","versionCandidates":["7.89"],"archPolicy":"auto","availableArches":["universal","arm64-v8a"],"optionalArches":["arm64-v8a"]}
   ],
-  "matrix": [{"target":"KouPhotos","version":"7.89"}],
+  "matrix": [{"target":"KnitPhotos","version":"7.89"}],
   "desired": [
-    {"key":"kouphotos--universal--apk","target":"KouPhotos","version":"7.89","arch":"universal","mode":"apk","optional":false,"satisfied":false},
-    {"key":"kouphotos--arm64-v8a--apk","target":"KouPhotos","version":"7.89","arch":"arm64-v8a","mode":"apk","optional":true,"satisfied":false}
+    {"key":"knitphotos--universal--apk","target":"KnitPhotos","version":"7.89","arch":"universal","mode":"apk","optional":false,"satisfied":false},
+    {"key":"knitphotos--arm64-v8a--apk","target":"KnitPhotos","version":"7.89","arch":"arm64-v8a","mode":"apk","optional":true,"satisfied":false}
   ]
 }
 JSON
 cat > "$tmp/sources/source-one/source-status.json" <<'JSON'
-{"schemaVersion":1,"target":"KouPhotos","version":"7.89","compatibility":"declared","traversalIndex":0,"ready":false,"acquisitionOutcome":"failed","exitCode":"1","category":"wrong-abi","reason":"apkpure: payload can derive arm-v7a, not universal","diagnostics":{"failureClass":"source","providerAttempts":[{"provider":"apkpure","arch":"universal","status":"rejected","category":"wrong-abi","reason":"payload can derive arm-v7a, not universal"}]}}
+{"schemaVersion":1,"target":"KnitPhotos","version":"7.89","compatibility":"declared","traversalIndex":0,"ready":false,"acquisitionOutcome":"failed","exitCode":"1","category":"wrong-abi","reason":"apkpure: payload can derive arm-v7a, not universal","diagnostics":{"failureClass":"source","providerAttempts":[{"provider":"apkpure","arch":"universal","status":"rejected","category":"wrong-abi","reason":"payload can derive arm-v7a, not universal"}]}}
 JSON
 cat > "$tmp/sources/source-two/source-status.json" <<'JSON'
-{"schemaVersion":1,"target":"KouPhotos","version":"7.90","compatibility":"forward-probe","traversalIndex":1,"ready":true,"acquisitionOutcome":"success","exitCode":"0"}
+{"schemaVersion":1,"target":"KnitPhotos","version":"7.90","compatibility":"forward-probe","traversalIndex":1,"ready":true,"acquisitionOutcome":"success","exitCode":"0"}
 JSON
 cat > "$tmp/results/result-one/result.json" <<'JSON'
-{"schemaVersion":1,"status":"failed","failed":true,"stage":"patch","category":"patch-incompatible","failureClass":"compatibility","reason":"fingerprint LoginExperimentFingerprint not found","compatibility":"forward-probe","traversalIndex":1,"key":"kouphotos--universal--apk--7.90","variantKey":"kouphotos--universal--apk","target":"KouPhotos","version":"7.90","arch":"universal","mode":"apk"}
+{"schemaVersion":1,"status":"failed","failed":true,"stage":"patch","category":"patch-incompatible","failureClass":"compatibility","reason":"fingerprint LoginExperimentFingerprint not found","compatibility":"forward-probe","traversalIndex":1,"key":"knitphotos--universal--apk--7.90","variantKey":"knitphotos--universal--apk","target":"KnitPhotos","version":"7.90","arch":"universal","mode":"apk"}
 JSON
 cat > "$tmp/release/publication-status.json" <<'JSON'
-{"schemaVersion":1,"releaseTag":"42","complete":false,"pending":["kouphotos--universal--apk"],"pendingDetails":[{"key":"kouphotos--universal--apk","target":"KouPhotos","version":"7.89","arch":"universal","mode":"apk","category":"patch-incompatible","reason":"candidate 7.90 (forward-probe): fingerprint LoginExperimentFingerprint not found","attemptedVersion":"7.90","attemptedCompatibility":"forward-probe"}]}
+{"schemaVersion":1,"releaseTag":"42","complete":false,"pending":["knitphotos--universal--apk"],"pendingDetails":[{"key":"knitphotos--universal--apk","target":"KnitPhotos","version":"7.89","arch":"universal","mode":"apk","category":"patch-incompatible","reason":"candidate 7.90 (forward-probe): fingerprint LoginExperimentFingerprint not found","attemptedVersion":"7.90","attemptedCompatibility":"forward-probe"}]}
 JSON
 cat > "$tmp/release/published-assets.json" <<'JSON'
-{"schemaVersion":1,"assets":[{"target":"KouPhotos","version":"7.89","arch":"arm64-v8a","mode":"apk","assetName":"kouphotos-arm64.apk","size":85932428},{"target":"KouPhotos","version":"7.89","arch":"universal","mode":"apk","assetName":"kouphotos-universal.apk","size":120,"fdroidDecision":"excluded-oversize","fdroidDecisionReason":"final APK size 120 bytes exceeds max-repo-asset-size=100","apkComposition":{"containerBytes":10,"categories":{"nativeLibraries":{"compressedBytes":60,"uncompressedBytes":80,"entryCount":2,"percentOfCompressedPayload":50.0},"dex":{"compressedBytes":40,"uncompressedBytes":50,"entryCount":1,"percentOfCompressedPayload":33.33}}}}]}
+{"schemaVersion":1,"assets":[{"target":"KnitPhotos","version":"7.89","arch":"arm64-v8a","mode":"apk","assetName":"knitphotos-arm64.apk","size":85932428},{"target":"KnitPhotos","version":"7.89","arch":"universal","mode":"apk","assetName":"knitphotos-universal.apk","size":120,"fdroidDecision":"excluded-oversize","fdroidDecisionReason":"final APK size 120 bytes exceeds max-repo-asset-size=100","apkComposition":{"containerBytes":10,"categories":{"nativeLibraries":{"compressedBytes":60,"uncompressedBytes":80,"entryCount":2,"percentOfCompressedPayload":50.0},"dex":{"compressedBytes":40,"uncompressedBytes":50,"entryCount":1,"percentOfCompressedPayload":33.33}}}}]}
 JSON
 cat > "$tmp/before.json" <<'JSON'
 {"schemaVersion":1,"packages":[]}
 JSON
 cat > "$tmp/after.json" <<'JSON'
-{"schemaVersion":1,"packages":[{"source":"github","repository":"Small-Ku/patched-kushion","assetId":123,"packageName":"de.kwoo.shion.photos","versionName":"7.89","nativeCodes":["arm64-v8a"],"assetName":"kouphotos-arm64.apk","assetSize":85932428}]}
+{"schemaVersion":1,"packages":[{"source":"github","repository":"Small-Ku/patched-kushion","assetId":123,"packageName":"de.kwoo.shion.photos","versionName":"7.89","nativeCodes":["arm64-v8a"],"assetName":"knitphotos-arm64.apk","assetSize":85932428}]}
 JSON
 
 python3 scripts/ci_summary.py plan --plan "$tmp/plan.json" --no-github-summary > "$tmp/plan.md"
@@ -70,7 +70,7 @@ grep -Fq 'Build plan' "$tmp/plan.md"
 grep -Fq 'acquisition exit' "$tmp/source.md"
 grep -Fq 'fingerprint LoginExperimentFingerprint not found' "$tmp/variant.md"
 grep -Fq 'Pending required variants' "$tmp/release.md"
-grep -Fq 'kouphotos-arm64.apk' "$tmp/release.md"
+grep -Fq 'knitphotos-arm64.apk' "$tmp/release.md"
 grep -Fq 'Oversized APK composition' "$tmp/release.md"
 grep -Fq 'nativeLibraries' "$tmp/release.md"
 grep -Fq 'de.kwoo.shion.photos' "$tmp/fdroid.md"

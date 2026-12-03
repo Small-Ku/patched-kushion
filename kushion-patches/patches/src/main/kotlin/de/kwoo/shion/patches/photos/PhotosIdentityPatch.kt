@@ -25,8 +25,8 @@ private val photosManifestIdentity = resourcePatch {
 }
 
 val photosIdentityPatch = bytecodePatch(
-    name = "KouPhotos distribution identity",
-    description = "Owns KouPhotos package, declared manifest identities and linked Mars runtime identities.",
+    name = "KnitPhotos distribution identity",
+    description = "Owns KnitPhotos package, declared manifest identities and linked Mars runtime identities.",
     default = false,
 ) {
     // Include known functional-patch outputs: this is a separate invocation over an already patched APK.
@@ -35,7 +35,7 @@ val photosIdentityPatch = bytecodePatch(
 
     val targetPackage by stringOption(
         key = "targetPackage", default = TARGET_PACKAGE, title = "Distribution package",
-        description = "Stable KouPhotos install package", required = true,
+        description = "Stable KnitPhotos install package", required = true,
     ) { it == TARGET_PACKAGE }
     val upstreamPackage by stringOption(
         key = "upstreamPackage", default = UPSTREAM_PACKAGE, title = "Upstream package",
