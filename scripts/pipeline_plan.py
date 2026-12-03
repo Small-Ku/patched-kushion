@@ -492,6 +492,7 @@ def patch_profile_hash(
     cli: dict[str, Any],
     mode: str,
     package_name: str,
+    implementation_hash: str,
 ) -> str:
     """Fingerprint the inputs that can change the patcher's output.
 
@@ -505,6 +506,9 @@ def patch_profile_hash(
     }
     profile = {
         "mode": mode,
+        "implementationHash": implementation_hash,
+        "upstreamPackage": target_cfg.get("pkg-name", ""),
+        "appName": target_cfg.get("app-name", ""),
         "stockTransform": "strip-native-libraries" if mode == "module" else "select-target-native-libraries",
         "packageIdentityPolicy": "stable-patched-package" if mode == "apk" else "upstream-package",
         "gmsCorePolicy": "enable-if-supported" if mode == "apk" else "disable-if-supported",
@@ -555,7 +559,8 @@ def main() -> None:
     # bytecode, downloaded tools or unrelated app/F-Droid configuration.
     tracked = subprocess.check_output([
         "git", "ls-files", "-z", "--", "build.sh", "utils.sh", "NOTICE",
-        "pixi.lock", "module", "bin", "scripts",
+        "pixi.lock", "pixi.toml", ".github/actions/setup-toolchain/action.yml",
+        "module", "bin", "scripts",
     ]).decode("utf-8")
     # Reports and measurements do not define the produced APK/module bytes.
     reporting_only = {
@@ -565,6 +570,21 @@ def main() -> None:
     }
     builder_paths = [Path(p) for p in tracked.split("\0") if p and p not in reporting_only]
     builder_digest = file_digest(builder_paths)
+    # Patch-only execution includes deferred stock materialization, identity
+    # checks and the locked toolchain, but not final packaging or publication.
+    patch_inputs = {
+        "build.sh", "utils.sh", "pixi.lock", "pixi.toml",
+        ".github/actions/setup-toolchain/action.yml",
+        "scripts/stock_bundle.py", "scripts/stock_fingerprint.py",
+        "scripts/stock_cache.py", "scripts/cache_handoff.py",
+        "scripts/kushion_patches.py", "scripts/prepare_knit_artwork.py",
+        "scripts/knit_artwork.py", "scripts/validate_knit_branding.py",
+        "scripts/validate_photos_identity.py", "scripts/ensure-android-build-tools.sh",
+        "scripts/ensure-bcprov.sh",
+    }
+    patch_builder_digest = file_digest([
+        p for p in builder_paths if p.as_posix() in patch_inputs or p.parts[0] == "bin"
+    ])
 
     release_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
     desired: list[dict[str, Any]] = []
@@ -600,6 +620,7 @@ def main() -> None:
         target_cfg.setdefault("enable-aptoide", global_cfg.get("enable-aptoide", True))
         target_cfg.setdefault("enable-apkpure", global_cfg.get("enable-apkpure", True))
         target_cfg.setdefault("enable-googleplay", global_cfg.get("enable-googleplay", True))
+        target_cfg.setdefault("patch-brand", global_cfg.get("patch-brand", "Morphe"))
         publish_consistency = str(target_cfg.get("publish-consistency", global_cfg.get("publish-consistency", "variant")))
         if publish_consistency not in {"variant", "target", "global"}:
             block_target(target, f"publish-consistency must be variant, target, or global (got {publish_consistency!r})")
@@ -713,7 +734,7 @@ def main() -> None:
                 input_id = candidate_input_ids[selected_version]
                 profile_hash = patch_profile_hash(
                     target_cfg, patches, identity_patches, kushion_patches, cli, mode,
-                    package_name,
+                    package_name, patch_builder_digest,
                 )
                 desired.append({
                     "key": key,
