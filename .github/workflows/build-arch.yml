@@ -473,6 +473,9 @@ jobs:
       - name: Resolve Patch Cache Identity
         id: patch_identity
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
+        env:
+          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          APK_SIGNER_NAME: ${{ secrets.APK_SIGNER_NAME }}
         shell: bash
         run: |
           set -euo pipefail
@@ -487,7 +490,12 @@ jobs:
             selection_sha=$(sha256sum stock-input/stock.standalone-selection.json | awk '{print toupper($1)}')
             actual=$(printf '%s\n%s\n' "$actual" "$selection_sha" | sha256sum | awk '{print toupper($1)}')
           fi
-          signing_sha=$(sha256sum signing/package/package.p12 | awk '{print toupper($1)}')
+          # Bind the actual BKS input as well as the existing PKCS#12 boundary.
+          # Never emit raw signer configuration or private key material.
+          signing_sha=$({
+            sha256sum signing/package/package.keystore signing/package/package.p12
+            printf '%s\0%s\0' "${APK_KEY_ALIAS:-patched-kushion}" "${APK_SIGNER_NAME:-patched-kushion}"
+          } | sha256sum | awk '{print toupper($1)}')
           test -n "$signing_sha" || { echo >&2 "Could not fingerprint patch signing identity"; exit 1; }
           echo "stock_sha=$actual" >> "$GITHUB_OUTPUT"
           echo "signing_sha=$signing_sha" >> "$GITHUB_OUTPUT"

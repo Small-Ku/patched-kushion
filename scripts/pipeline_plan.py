@@ -576,7 +576,7 @@ def main() -> None:
         "build.sh", "utils.sh", "pixi.lock", "pixi.toml",
         ".github/actions/setup-toolchain/action.yml",
         "scripts/stock_bundle.py", "scripts/stock_fingerprint.py",
-        "scripts/stock_cache.py", "scripts/stock_policy.py", "scripts/cache_handoff.py",
+        "scripts/stock_cache.py", "scripts/cache_handoff.py",
         "scripts/kushion_patches.py", "scripts/prepare_knit_artwork.py",
         "scripts/knit_artwork.py", "scripts/validate_knit_branding.py",
         "scripts/validate_photos_identity.py", "scripts/ensure-android-build-tools.sh",

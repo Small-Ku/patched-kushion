@@ -88,6 +88,11 @@ assert "inputs.source_strategy == 'source-cache'" in stock
 assert "inputs.source_strategy == 'stock-cache'" in stock
 
 patch = arch[arch.index('  patch:\n'):arch.index('  package:\n')]
+identity = patch[patch.index('Resolve Patch Cache Identity'):patch.index('Time Patch Cache Restore')]
+assert 'sha256sum signing/package/package.keystore signing/package/package.p12' in identity
+assert '${APK_KEY_ALIAS:-patched-kushion}' in identity
+assert '${APK_SIGNER_NAME:-patched-kushion}' in identity
+assert 'stock.standalone-selection.json' in identity
 assert patch.index('Restore Patch Result Cache') < patch.index('Set Up Locked Toolchain')
 assert patch.index('Validate Patch Result Cache') < patch.index('Restore Patch Prebuilt Cache')
 

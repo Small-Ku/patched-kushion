@@ -90,7 +90,9 @@ def main():
         original = path.read_bytes()
         try:
             path.write_bytes(original + b'\n# package implementation fixture\n')
-            assert changed_targets(baseline, plan(root, config)) == all_targets
+            updated = plan(root, config)
+            assert changed_targets(baseline, updated) == all_targets
+            assert changed_targets(baseline, updated, "patchProfileHash") == set()
         finally:
             path.write_bytes(original)
     print('input identity scope test passed')
