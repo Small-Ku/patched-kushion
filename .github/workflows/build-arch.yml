@@ -493,7 +493,7 @@ jobs:
           # Bind the actual BKS input as well as the existing PKCS#12 boundary.
           # Never emit raw signer configuration or private key material.
           signing_sha=$({
-            sha256sum signing/package/package.keystore signing/package/package.p12
+            sha256sum signing/package/package.keystore signing/package/package.p12 || exit 1
             printf '%s\0%s\0' "${APK_KEY_ALIAS:-patched-kushion}" "${APK_SIGNER_NAME:-patched-kushion}"
           } | sha256sum | awk '{print toupper($1)}')
           test -n "$signing_sha" || { echo >&2 "Could not fingerprint patch signing identity"; exit 1; }
