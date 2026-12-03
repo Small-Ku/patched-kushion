@@ -9,7 +9,7 @@ source "$root/utils.sh"
 source "$root/tests/testlib.sh"
 
 BUILD_DIR="$tmp/build"
-BUILD_TARGET=KouPhotos
+BUILD_TARGET=KnitPhotos
 BUILD_ARCH=arm64-v8a
 BUILD_MODE=apk
 BUILD_OPTIONAL_VARIANT=true
@@ -29,7 +29,7 @@ cmp "$tmp/stock.apk" "$tmp/export/stock.apk"
 cmp "$tmp/stock.apk.bundle-selection.json" "$tmp/export/stock.bundle-selection.json"
 cmp "$tmp/stock.apk.standalone-selection.json" "$tmp/export/stock.standalone-selection.json"
 test ! -e "$tmp/export/stock.bundle"
-jq -e '.target=="KouPhotos" and .arch=="arm64-v8a" and .sourceName=="apkpure" and .trustClass=="third-party-store" and .sourceProvenanceFamily=="apkpure" and .sourceProvenanceDomain=="apkpure.com" and .splitContainer==true and .stockValidated==true and .securityValidated==true and (.sha256|length==64)' "$tmp/export/stock.json" >/dev/null
+jq -e '.target=="KnitPhotos" and .arch=="arm64-v8a" and .sourceName=="apkpure" and .trustClass=="third-party-store" and .sourceProvenanceFamily=="apkpure" and .sourceProvenanceDomain=="apkpure.com" and .splitContainer==true and .stockValidated==true and .securityValidated==true and (.sha256|length==64)' "$tmp/export/stock.json" >/dev/null
 
 BUILD_STOCK_ONLY=false
 BUILD_STOCK_DIR="$tmp/export"

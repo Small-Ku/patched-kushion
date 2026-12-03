@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 /**
- * Native contracts from KouPhotos 7.99 (actual default-package class names).
+ * Native contracts from KnitPhotos 7.99 (actual default-package class names).
  * Fake native models are used only in tests; never included in the MPP.
  */
 class alfy {
