@@ -551,13 +551,19 @@ def main() -> None:
     if default_forward_probes < 0 or default_forward_probes > 8:
         die("build.forward-compatibility-probes must be between 0 and 8")
 
-    builder_paths = [
-        Path("build.sh"), Path("utils.sh"), Path("scripts/stock_bundle.py"),
-        args.config, Path("NOTICE"), Path("pixi.lock")
-    ]
-    builder_paths.extend(Path("module").rglob("*"))
-    builder_paths.extend(Path("bin").rglob("*"))
-    builder_paths.extend(Path("scripts").rglob("*"))
+    # Hash the working-tree bytes of tracked builder inputs, not generated
+    # bytecode, downloaded tools or unrelated app/F-Droid configuration.
+    tracked = subprocess.check_output([
+        "git", "ls-files", "-z", "--", "build.sh", "utils.sh", "NOTICE",
+        "pixi.lock", "module", "bin", "scripts",
+    ]).decode("utf-8")
+    # Reports and measurements do not define the produced APK/module bytes.
+    reporting_only = {
+        "scripts/ci_summary.py", "scripts/cache_metrics.py",
+        "scripts/build_diagnostics.py", "scripts/benchmark_stock_cache.py",
+        "scripts/benchmark-stock-cache.sh",
+    }
+    builder_paths = [Path(p) for p in tracked.split("\0") if p and p not in reporting_only]
     builder_digest = file_digest(builder_paths)
 
     release_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -665,14 +671,12 @@ def main() -> None:
             "missingArches": [],
         })
 
+        source_policy = source_policy_hash(target_cfg, config, str(target_cfg.get("pkg-name", "")))
         relevant = {
             "target": target,
             "config": target_cfg,
-            "global": {
-                k: global_cfg.get(k)
-                for k in ("compression-level", "enable-module-update", "enable-aptoide", "enable-apkpure", "patches-source", "patches-version", "cli-source", "cli-version", "patch-brand", "forward-compatibility-probes")
-                if k in global_cfg
-            },
+            "global": global_cfg,
+            "sourcePolicyHash": source_policy,
             "identity": identity,
             "patches": patches,
             "cli": cli,
@@ -682,7 +686,6 @@ def main() -> None:
         }
         base_input = sha_json(relevant)
         patch_asset_inputs = {"patches": patches, "identityPatches": identity_patches, "cli": cli}
-        source_policy = source_policy_hash(target_cfg, config, str(target_cfg.get("pkg-name", "")))
         stock_policy = sha_json({
             "schemaVersion": 1,
             "sourcePolicyHash": source_policy,
