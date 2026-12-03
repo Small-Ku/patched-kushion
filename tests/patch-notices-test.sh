@@ -37,5 +37,7 @@ cmp kushion-patches/NOTICE "$tmp/own-notice"
 mkdir "$tmp/module"
 copy_patch_notice_to_module MorpheApp/morphe-patches "$tmp/module"
 cmp NOTICE "$tmp/module/MORPHE_NOTICE.txt"
+copy_patch_notice_to_module in-repo "$tmp/module"
+cmp kushion-patches/NOTICE "$tmp/module/KUSHION_PATCHES_NOTICE.txt"
 
 echo "patch notice test passed"

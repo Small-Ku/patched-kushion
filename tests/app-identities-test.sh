@@ -56,11 +56,22 @@ TOML=bin/toml/tq-x86_64
 toml_prep config.toml
 load_app_catalog config.toml
 validate_build_apps
-test "$(package_identity_for_app KouTube)" = de.kwoo.shion.youtube
-test "$(package_identity_for_app KouMusik)" = de.kwoo.shion.music
-test "$(package_identity_for_app KouPhotos)" = de.kwoo.shion.photos
-test "$(package_identity_for_app KouInstagram)" = de.kwoo.shion.instagram
-test "$(package_identity_for_app KouMessenger)" = de.kwoo.shion.messenger
+test "$(package_identity_for_app KnitTube)" = de.kwoo.shion.youtube
+test "$(package_identity_for_app KnitMusic)" = de.kwoo.shion.music
+test "$(package_identity_for_app KnitPhotos)" = de.kwoo.shion.photos
+test "$(package_identity_for_app Knitstagram)" = de.kwoo.shion.instagram
+test "$(package_identity_for_app Knittenger)" = de.kwoo.shion.messenger
+# Published module IDs and exact historical update URL stems survive rebranding.
+for pair in 'KnitTube:koutube' 'KnitMusic:koumusik' 'KnitPhotos:kouphotos' 'Knitstagram:kouinstagram' 'Knittenger:koumessenger'; do
+    target=${pair%%:*}
+    stem=${pair#*:}
+    cfg=$(toml_get_table "$target")
+    [ "$(toml_get "$cfg" module-prop-name)" = "$stem-jhc" ]
+    [ "$(toml_get "$cfg" module-update-name)" = "$stem" ]
+    [ "$(module_update_filename "$target" "$target" "$stem")" = "$stem-update.json" ]
+    [ "$(module_update_filename "$target" "$target (arm64-v8a)" "$stem")" = "$stem (arm64-v8a)-update.json" ]
+    [ "$(module_update_filename "$target" "$target (arm-v7a)" "$stem")" = "$stem (arm-v7a)-update.json" ]
+done
 ! jq -e '.apps.KouX' >/dev/null <<<"$__APP_CATALOG__"
 ! jq -e '.apps.KouThreads' >/dev/null <<<"$__APP_CATALOG__"
 ! jq -e '.apps.KouFacebook' >/dev/null <<<"$__APP_CATALOG__"

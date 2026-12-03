@@ -31,16 +31,16 @@ private object SelectedAccountStateFingerprint : Fingerprint(
 )
 
 /**
- * Experimental feature patch. It does not alter distribution identity.
+ * Functional patch shared by APK and root module builds. It does not alter distribution identity.
  * The existing Photos backup scheduler owns credential/account transactions.
  */
 @Suppress("unused")
 val accountScopedFoldersPatch = bytecodePatch(
-    name = "KouPhotos account-scoped backup folders",
+    name = "KnitPhotos account-scoped backup folders",
     description = "Follow selected Photos account for backup, retaining device folders per account.",
     default = false,
 ) {
-    compatibleWith(TARGET_PACKAGE)
+    compatibleWith(*PHOTOS_PACKAGES.toTypedArray())
     extendWith("extensions/photos-account-backup.mpe")
 
     execute {

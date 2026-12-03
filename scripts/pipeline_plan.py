@@ -15,6 +15,7 @@ import tomllib
 from typing import Any
 from kushion_patches import planned_bundle
 from stock_policy import POLICY as STOCK_CACHE_POLICY
+from release_state import migrate_release_state
 
 SCHEMA_VERSION = 1
 
@@ -126,7 +127,7 @@ def load_state(path: Path) -> dict[str, Any]:
         die(f"invalid build state {path}: {exc}")
     if not isinstance(state, dict) or state.get("schemaVersion") != SCHEMA_VERSION or not isinstance(state.get("variants"), dict):
         die(f"unsupported build state in {path}")
-    return state
+    return migrate_release_state(state)
 
 
 def release_tag_for_generation(repository: str, generation: str) -> str:
@@ -453,7 +454,7 @@ def release_checkpoint(repository: str, tag: str, generation: str) -> dict[str, 
         and str(recovered.get("releaseTag", "")) == tag
         and isinstance(recovered.get("variants"), dict)
     ):
-        return recovered
+        return migrate_release_state(recovered)
     return None
 
 
@@ -516,7 +517,7 @@ def patch_profile_hash(
         "patchConfig": patch_keys,
         "patches": patches,
         "identityPatches": identity_patches if mode == "apk" else None,
-        "kushionPatches": kushion_patches if mode == "apk" else None,
+        "kushionPatches": kushion_patches,
         "cli": cli,
     }
     return sha_json(profile)
@@ -578,7 +579,7 @@ def main() -> None:
         "scripts/stock_bundle.py", "scripts/stock_fingerprint.py",
         "scripts/stock_cache.py", "scripts/cache_handoff.py",
         "scripts/kushion_patches.py", "scripts/prepare_knit_artwork.py",
-        "scripts/knit_artwork.py", "scripts/validate_knit_branding.py",
+        "scripts/knit_artwork.py", "scripts/validate_knit_branding.py", "scripts/app_catalog.py",
         "scripts/validate_photos_identity.py", "scripts/ensure-android-build-tools.sh",
         "scripts/ensure-bcprov.sh",
     }

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 public final class BackupAccountFollower {
-    private static final String TAG = "KouPhotosBackup";
+    private static final String TAG = "KnitPhotosBackup";
     private static final String BACKUP_PREFS = "photos.backup.backup_prefs";
     private static final String ACCOUNT_KEY = "backup_prefs_account_id";
     private static final ThreadLocal<Boolean> IN_TRANSITION = new ThreadLocal<>();
@@ -77,8 +77,8 @@ public final class BackupAccountFollower {
                 Log.e(TAG, "Could not pause backup after account mismatch", failure);
             }
             Toast.makeText(context,
-                paused ? "KouPhotos: backup paused after an account switch error"
-                       : "KouPhotos: backup account mismatch; check backup settings",
+                paused ? "KnitPhotos: backup paused after an account switch error"
+                       : "KnitPhotos: backup account mismatch; check backup settings",
                 Toast.LENGTH_LONG).show();
         } finally {
             IN_TRANSITION.remove();
@@ -113,7 +113,7 @@ public final class BackupAccountFollower {
         final Class<?> reasonType = type("upd");
         final Object reason = construct(reasonType,
             new Class<?>[]{long.class, String.class, String.class},System.currentTimeMillis(),
-                    "KouPhotos", "Follow selected Google Photos account");
+                    "KnitPhotos", "Follow selected Google Photos account");
         final Class<?> sourceType = type("tow");
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Object source = Enum.valueOf((Class<? extends Enum>) sourceType,

@@ -6,12 +6,12 @@ A patched app keeps its stable non-root package identity at app level and its pa
 Example:
 
 ```toml
-[apps.KouPhotos]
+[apps.KnitPhotos]
 display-name = "KnitPhotos"
 package-name = "de.kwoo.shion.photos"
 upstream-package = "com.google.android.apps.photos"
 
-[apps.KouPhotos.build]
+[apps.KnitPhotos.build]
 patches-source = "RookieEnough/De-Vanced"
 patch-brand = "De-Vanced"
 build-mode = "both"
@@ -36,7 +36,7 @@ Current Morphe bundles use `Clone app` for package identity.
 Older compatible bundles can use `Change package name`.
 The builder also manages the GmsCore or MicroG patch when the selected patch bundle requires it.
 
-The five patched APK targets use a same-source Kushion Patches pass for Knit launcher branding. KouPhotos applies its distribution identity in the same invocation. Its final validation also checks the Mars provider authority and linked intent host. See [KouPhotos identity](kouphotos-identity.md) for that distribution contract.
+All five patched targets use the same-source Kushion Patches pass for Knit launcher branding in both APK and root module builds. KnitPhotos applies its account-scoped backup patch in both modes and its distribution identity only in APK mode. Its final non-root validation also checks the Mars provider authority and linked intent host. See [KnitPhotos identity](knitphotos-identity.md) for that distribution contract.
 
 The builder searches for `aapt2` in this order:
 
@@ -45,7 +45,7 @@ The builder searches for `aapt2` in this order:
 3. Repository prebuilts.
 4. Android SDK `build-tools`.
 
-Root modules keep the upstream package name and may be configured independently from the stable non-root/F-Droid identity catalog.
+Root modules keep the upstream package name while using the same Knit launcher name and artwork. Module IDs and update URLs retain their existing identities through `module-prop-name` and `module-update-name`; display names and archive names follow `display-name`. On-device Photos account preference file and key names are persistent storage identifiers and remain unchanged.
 Apps with `.release` also keep their upstream package name and signature because they are mirrored without repackaging.
 
 ## One app, one implementation
@@ -63,14 +63,14 @@ The app key itself is the build target used by the workflow matrix.
 Current internal targets, user-visible names, and stable non-root package identities are:
 
 ```text
-KouInstagram -> Knitstagram   -> de.kwoo.shion.instagram
-KouMessenger -> Knittenger -> de.kwoo.shion.messenger
-KouMusik     -> KnitMusic     -> de.kwoo.shion.music
-KouPhotos    -> KnitPhotos    -> de.kwoo.shion.photos
-KouTube      -> KnitTube      -> de.kwoo.shion.youtube
+Knitstagram -> de.kwoo.shion.instagram
+Knittenger -> de.kwoo.shion.messenger
+KnitMusic -> de.kwoo.shion.music
+KnitPhotos -> de.kwoo.shion.photos
+KnitTube -> de.kwoo.shion.youtube
 ```
 
-The existing Kou* keys remain workflow target identifiers. Launcher names do not define package identity.
+The Knit names are the workflow target identifiers. Launcher names do not define package identity. Old target identifiers are normalized only when reading existing release state. The original input hashes, asset IDs, archive names and package identities remain unchanged; old artifacts are not treated as newly built inputs.
 
 
 `scripts/app_catalog.py validate` verifies the patched app catalog.

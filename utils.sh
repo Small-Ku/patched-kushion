@@ -194,25 +194,36 @@ apply_auxiliary_package_identity() {
 }
 
 apply_kushion_patches() {
-	local input_apk=$1 output_apk=$2 target=$3 package_identity=$4 cli_jar=$5 patches_jar=$6
+	local input_apk=$1 output_apk=$2 target=$3 package_identity=$4 cli_jar=$5 patches_jar=$6 mode=${7:-apk}
 	[ -n "$patches_jar" ] && [ -s "$patches_jar" ] || { epr "Kushion Patches MPP is required for $target"; return 1; }
-	local options='--exclusive -e "Knit launcher branding"'
-	if [ "$target" = KouPhotos ]; then
-		[ "$package_identity" = de.kwoo.shion.photos ] || return 1
-		options='--exclusive -e "KouPhotos distribution identity" -e "Knit launcher branding" -OtargetPackage=de.kwoo.shion.photos -OupstreamPackage=com.google.android.apps.photos'
+	local options='--exclusive -e "Knit launcher branding"' required_patch=""
+	if [ "$target" = KnitPhotos ]; then
+		required_patch='KnitPhotos account-scoped backup folders'
+		case "$mode" in
+		apk)
+			[ "$package_identity" = de.kwoo.shion.photos ] || return 1
+			options='--exclusive -e "KnitPhotos distribution identity" -e "Knit launcher branding" -e "KnitPhotos account-scoped backup folders" -OtargetPackage=de.kwoo.shion.photos -OupstreamPackage=com.google.android.apps.photos'
+			;;
+		module)
+			options='--exclusive -e "Knit launcher branding" -e "KnitPhotos account-scoped backup folders"'
+			;;
+		*) return 1 ;;
+		esac
+	elif ! isoneof "$mode" apk module; then
+		return 1
 	fi
-	patch_apk "$input_apk" "$output_apk" "$options" "$cli_jar" "$patches_jar"
+	patch_apk "$input_apk" "$output_apk" "$options" "$cli_jar" "$patches_jar" "$required_patch"
 }
 
 select_auxiliary_identity_patch() {
 	local mode=$1 target=$2 primary_list=$3 auxiliary_list=$4
 	[ "$mode" != module ] || return 0
-	if [ "$target" = KouPhotos ]; then
-		grep -Fqx 'Name: KouPhotos distribution identity' <<<"$auxiliary_list" &&
+	if [ "$target" = KnitPhotos ]; then
+		grep -Fqx 'Name: KnitPhotos distribution identity' <<<"$auxiliary_list" &&
 			grep -Fqx 'Name: Knit launcher branding' <<<"$auxiliary_list" || {
-			epr "KouPhotos requires distribution identity and Knit branding in the Kushion Patches bundle"; return 1;
+			epr "KnitPhotos requires distribution identity and Knit branding in the Kushion Patches bundle"; return 1;
 		}
-		printf '%s\n' 'KouPhotos distribution identity'
+		printf '%s\n' 'KnitPhotos distribution identity'
 	elif ! find_package_identity_patch "$primary_list" >/dev/null; then
 		find_package_identity_patch "$auxiliary_list"
 	fi
@@ -2441,11 +2452,11 @@ ensure_apkeditor() {
 }
 
 validate_knit_branding() {
-	local apk=$1 target=$2 package_identity=$3 aapt_bin aapt2_bin
+	local apk=$1 target=$2 package_identity=$3 mode=${4:-apk} aapt_bin aapt2_bin
 	aapt_bin=$(resolve_android_build_tool aapt AAPT) || { epr "aapt is required to validate Knit launcher branding"; return 1; }
 	aapt2_bin=$(resolve_android_build_tool aapt2 AAPT2) || { epr "aapt2 is required to validate Knit launcher branding"; return 1; }
 	python3 "$CWD/scripts/validate_knit_branding.py" --apk "$apk" --target "$target" \
-		--package "$package_identity" --aapt "$aapt_bin" --aapt2 "$aapt2_bin"
+		--package "$package_identity" --mode "$mode" --aapt "$aapt_bin" --aapt2 "$aapt2_bin"
 }
 
 select_bundle_splits() {
@@ -3647,8 +3658,8 @@ has_upstream_signer_pin() {
 }
 
 patch_apk() {
-	local stock_input=$1 patched_apk=$2 patcher_args=$3 cli_jar=$4 patches_jar=$5
-	local tmp_files
+	local stock_input=$1 patched_apk=$2 patcher_args=$3 cli_jar=$4 patches_jar=$5 required_patch=${6:-}
+	local tmp_files result_file="" result_arg
 	tmp_files="$(pwd)/$(mktemp -d -p "$TEMP_DIR")"
 
 	local cmd
@@ -3657,7 +3668,14 @@ patch_apk() {
 		"$APK_PATCHER_KEYSTORE" "$APK_KEY_PASSWORD" "$APK_KEYSTORE_PASSWORD" \
 		"$APK_SIGNER_NAME" "$APK_KEY_ALIAS" "$tmp_files"
 	cmd+=" $patcher_args"
-
+	if [ -n "$required_patch" ]; then
+		# A compatible CLI can exit successfully after skipping a requested patch.
+		# Require affirmative application before accepting this mandatory feature.
+		result_file=$(mktemp -p "$TEMP_DIR") || return 1
+		printf -v result_arg ' --result-file %q' "$result_file"
+		cmd+="$result_arg"
+		rm -f "$patched_apk"
+	fi
 
 	if [ "$OS" = Android ]; then
 		local aapt2
@@ -3665,9 +3683,19 @@ patch_apk() {
 		cmd+=" --custom-aapt2-binary='${aapt2}'"
 	fi
 	pr "Patching $(basename "$stock_input") with the configured package identity"
-	if eval "$cmd"; then [ -f "$patched_apk" ]; else
-		rm "$patched_apk" 2>/dev/null || :
+	if ! eval "$cmd" || [ ! -s "$patched_apk" ]; then
+		rm -f "$patched_apk" "$result_file"
 		return 1
+	fi
+	if [ -n "$required_patch" ]; then
+		if ! jq -e --arg patch "$required_patch" \
+			'.success == true and (.failedPatches | type == "array" and length == 0) and (.appliedPatches | type == "array" and index($patch) != null)' \
+			"$result_file" >/dev/null; then
+			rm -f "$patched_apk" "$result_file"
+			epr "Required patch '$required_patch' was not successfully applied; candidate is not compatible"
+			return 1
+		fi
+		rm -f "$result_file"
 	fi
 }
 
@@ -3922,6 +3950,7 @@ build_app() {
 	local app_name_l=${app_name,,}
 	app_name_l=${app_name_l// /-}
 	local table=${args[table]}
+	local target=${args[target]:-$table}
 	local dl_from=${args[dl_from]}
 	local arch=${args[arch]}
 	local STOCK_SPLIT_POLICY=${args[stock_split_policy]:-preserve}
@@ -4194,12 +4223,12 @@ build_app() {
 	if [ "${BUILD_PACKAGE_ONLY:-false}" != true ]; then
 		microg_patch=$(grep "^Name: " <<<"$list_patches" | grep -i "gmscore\|microg" || :) microg_patch=${microg_patch#*: }
 		package_name_patch=$(find_package_identity_patch "$list_patches" || :)
-		if [ "${args[app_name]}" = KouPhotos ] && [ "${args[build_mode]}" != module ]; then
+		if [ "$target" = KnitPhotos ] && [ "$mode_arg" != module ]; then
 			[ -s "${args[kushion_ptjar]}" ] || {
-				epr "KouPhotos APK identity requires the same-source Kushion Patches MPP"; return 1;
+				epr "KnitPhotos APK identity requires the same-source Kushion Patches MPP"; return 1;
 			}
 			auxiliary_list_patches=$(patches_list "${args[cli]}" "${args[kushion_ptjar]}" "$pkg_name") || return 1
-			auxiliary_package_name_patch=$(select_auxiliary_identity_patch apk KouPhotos "$list_patches" "$auxiliary_list_patches") || return 1
+			auxiliary_package_name_patch=$(select_auxiliary_identity_patch apk KnitPhotos "$list_patches" "$auxiliary_list_patches") || return 1
 		elif [ "${args[build_mode]}" != module ] && [ -n "${args[package_identity]}" ] && [ "${args[package_identity]}" != "$pkg_name" ] && \
 			[ -z "$package_name_patch" ] && [ -n "${args[identity_ptjar]}" ]; then
 			auxiliary_list_patches=$(patches_list "${args[identity_cli]}" "${args[identity_ptjar]}" "$pkg_name") || return 1
@@ -4284,18 +4313,8 @@ build_app() {
 			fi
 		fi
 		rm -f "$stock_apk_to_patch"
-		if [ "$patch_imported" = false ] && [ "$build_mode" = apk ]; then
-			if [ "$table" = KouPhotos ]; then
-				local kushion_apk="${patched_apk}.kushion.apk"
-				if ! apply_kushion_patches "$patched_apk" "$kushion_apk" "$table" "${args[package_identity]}" \
-					"${args[cli]}" "${args[kushion_ptjar]}"; then
-					rm -f "$kushion_apk" "$apk_output"
-					epr "Discarding '${table}' because the Kushion identity/branding pass failed"
-					continue
-				fi
-				mv -f "$kushion_apk" "$patched_apk"
-				auxiliary_notice_sources="in-repo"
-			elif [ -n "$auxiliary_package_name_patch" ]; then
+		if [ "$patch_imported" = false ]; then
+			if [ "$build_mode" = apk ] && [ "$target" != KnitPhotos ] && [ -n "$auxiliary_package_name_patch" ]; then
 				auxiliary_notice_sources=${args[identity_patches_src]}
 				local identity_apk="${patched_apk}.identity.apk"
 				if ! apply_auxiliary_package_identity "$patched_apk" "$identity_apk" "${args[package_identity]}" \
@@ -4306,21 +4325,23 @@ build_app() {
 				fi
 				mv -f "$identity_apk" "$patched_apk"
 			fi
-			if [ "$table" != KouPhotos ] && [ "$(python3 "$CWD/scripts/kushion_patches.py" supports --target "$table")" = true ]; then
-				local knit_apk="${patched_apk}.knit.apk"
-				if ! apply_kushion_patches "$patched_apk" "$knit_apk" "$table" "${args[package_identity]}" \
-					"${args[cli]}" "${args[kushion_ptjar]}"; then
-					rm -f "$knit_apk" "$apk_output"
-					epr "Discarding '${table}' because Knit launcher branding failed"
+			if [ "$(python3 "$CWD/scripts/kushion_patches.py" supports --target "$target" --mode "$build_mode")" = true ]; then
+				local kushion_apk="${patched_apk}.kushion.apk"
+				if ! apply_kushion_patches "$patched_apk" "$kushion_apk" "$target" "${args[package_identity]}" \
+					"${args[cli]}" "${args[kushion_ptjar]}" "$build_mode"; then
+					rm -f "$kushion_apk" "$apk_output" "$patched_apk"
+					epr "Discarding '${table}' because the required Kushion patch pass failed"
 					continue
 				fi
-				mv -f "$knit_apk" "$patched_apk"
+				mv -f "$kushion_apk" "$patched_apk"
 				auxiliary_notice_sources+="${auxiliary_notice_sources:+
 }in-repo"
 			fi
 		fi
-		if [ "$build_mode" = apk ] && [ "$(python3 "$CWD/scripts/kushion_patches.py" supports --target "$table")" = true ]; then
-			if ! validate_knit_branding "$patched_apk" "$table" "${args[package_identity]}"; then
+		local expected_package="${args[package_identity]}"
+		[ "$build_mode" != module ] || expected_package=$pkg_name
+		if [ "$(python3 "$CWD/scripts/kushion_patches.py" supports --target "$target" --mode "$build_mode")" = true ]; then
+			if ! validate_knit_branding "$patched_apk" "$target" "$expected_package" "$build_mode"; then
 				rm -f "$patched_apk" "$apk_output"
 				epr "Discarding '${table}' because its Knit launcher identity is invalid"
 				continue
@@ -4343,7 +4364,7 @@ build_app() {
 			epr "Discarding '${table}' because a required patch notice could not be embedded"
 			continue
 		fi
-		if [ "$build_mode" = apk ] && [ -n "$auxiliary_notice_sources" ]; then
+		if [ -n "$auxiliary_notice_sources" ]; then
 			local notice_source
 			while IFS= read -r notice_source; do
 				[ -n "$notice_source" ] || continue
@@ -4361,13 +4382,13 @@ build_app() {
 			continue
 		fi
 		mv -f "$finalized_apk" "$patched_apk"
+		if [ "$(python3 "$CWD/scripts/kushion_patches.py" supports --target "$target" --mode "$build_mode")" = true ] && \
+			! validate_knit_branding "$patched_apk" "$target" "$expected_package" "$build_mode"; then
+			rm -f "$patched_apk" "$apk_output"
+			epr "Discarding '${table}' because final APK Knit branding validation failed"
+			continue
+		fi
 		if [ "$build_mode" = apk ]; then
-			if [ "$(python3 "$CWD/scripts/kushion_patches.py" supports --target "$table")" = true ] && \
-				! validate_knit_branding "$patched_apk" "$table" "${args[package_identity]}"; then
-				rm -f "$patched_apk" "$apk_output"
-				epr "Discarding '${table}' because final APK Knit branding validation failed"
-				continue
-			fi
 			if ! verify_apk_distribution_identity "$patched_apk" "${args[package_identity]}"; then
 				rm -f "$patched_apk" "$apk_output"
 				epr "Discarding '${table}' non-root APK with an unexpected package identity"
@@ -4387,7 +4408,8 @@ build_app() {
 		local base_template
 		base_template=$(mktemp -d -p "$TEMP_DIR")
 		cp -a $MODULE_TEMPLATE_DIR/. "$base_template"
-		local upj="${table,,}-update.json"
+		local upj
+		upj=$(module_update_filename "$target" "$table" "${args[module_update_name]:-${target,,}}")
 
 		module_config "$base_template" "$pkg_name" "$version" "$arch"
 
@@ -4412,6 +4434,18 @@ build_app() {
 			epr "Discarding '${table}' module because a required patch notice could not be copied"
 			rm -rf "$base_template"
 			continue
+		fi
+
+		if [ -n "$auxiliary_notice_sources" ]; then
+			local notice_source
+			while IFS= read -r notice_source; do
+				[ -n "$notice_source" ] || continue
+				if ! copy_patch_notice_to_module "$notice_source" "$base_template"; then
+					epr "Discarding '${table}' module because an auxiliary patch notice could not be copied"
+					rm -rf "$base_template"
+					continue 2
+				fi
+			done <<< "$auxiliary_notice_sources"
 		fi
 
 		if [ "${args[include_stock]}" != "disable" ]; then
@@ -4468,6 +4502,12 @@ module_config() {
 PKG_VER=$3
 MODULE_ARCH=$ma" >"$1/config"
 }
+module_update_filename() {
+	local target=$1 table=$2 stem=$3 suffix
+	suffix=${table#"$target"}
+	printf '%s%s-update.json\n' "$stem" "${suffix,,}"
+}
+
 module_prop() {
 	echo "id=${1}
 name=${2}

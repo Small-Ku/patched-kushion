@@ -27,8 +27,9 @@ import java.util.Set;
  * than allow a previous account's folder choice into a different account.
  */
 public final class AccountScopedFolders {
-    private static final String TAG = "KouPhotosBackup";
+    private static final String TAG = "KnitPhotosBackup";
     private static final String PREF_FILE = "photos.backup.backup_prefs";
+    // Persistent preference schema: keep existing account policies across the rebrand.
     private static final String POLICY_PREF_FILE = "kouphotos.backup.account_folder_policies";
     private static final String ACCOUNT_KEY = "backup_prefs_account_id";
     private static final String FOLDERS_KEY = "photos.backup.backup_local_folders";
