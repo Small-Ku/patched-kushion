@@ -79,13 +79,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: stock-result
-          key: patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}
+          key: patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/stock_policy.py', 'scripts/cache_handoff.py') }}
 
       - name: Record Stock Cache Restore
         if: steps.stock_need.outputs.needed == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/cache_metrics.py record --clock .stock-restore.clock --root stock-result --report stock-cache-metrics.json --stage stock --operation restore --hit '${{ steps.stock_cache.outputs.cache-hit }}' --key 'patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}'
+        run: python3 scripts/cache_metrics.py record --clock .stock-restore.clock --root stock-result --report stock-cache-metrics.json --stage stock --operation restore --hit '${{ steps.stock_cache.outputs.cache-hit }}' --key 'patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/stock_policy.py', 'scripts/cache_handoff.py') }}'
 
       - name: Validate Prepared Stock Cache
         if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit == 'true'
@@ -369,13 +369,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: stock-result
-          key: patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}
+          key: patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/stock_policy.py', 'scripts/cache_handoff.py') }}
 
       - name: Record Stock Cache Save
         if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.stock_status.outputs.ready == 'true' && steps.stock_status.outputs.cacheable == 'true' && steps.stock_build.outputs.exit_code == '0'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/cache_metrics.py record --clock .stock-save.clock --root stock-result --report stock-cache-metrics.json --stage stock --operation save --key 'patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}'
+        run: python3 scripts/cache_metrics.py record --clock .stock-save.clock --root stock-result --report stock-cache-metrics.json --stage stock --operation save --key 'patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/stock_policy.py', 'scripts/cache_handoff.py') }}'
 
       - name: Retain Stock Cache Measurements
         if: always()

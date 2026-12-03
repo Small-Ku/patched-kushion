@@ -54,6 +54,8 @@ stock_hashes = [
 assert len(stock_hashes) == 5, stock_hashes
 assert len(set(stock_hashes)) == 1, stock_hashes
 assert set(source_hashes[0].split(', ')) <= set(stock_hashes[0].split(', '))
+assert "'scripts/stock_policy.py'" not in source_hashes[0]
+assert "'scripts/stock_policy.py'" in stock_hashes[0]
 
 source = build[build.index('  source:\n'):build.index('  collect:\n')]
 assert source.index('Restore Acquired Source Cache') < source.index('Set Up Locked Toolchain')

@@ -14,7 +14,7 @@ import tempfile
 import tomllib
 from typing import Any
 from kushion_patches import planned_bundle
-from stock_cache import POLICY as STOCK_CACHE_POLICY
+from stock_policy import POLICY as STOCK_CACHE_POLICY
 
 SCHEMA_VERSION = 1
 
@@ -470,6 +470,8 @@ def source_policy_hash(
         if key in {"pkg-name", "dpi", "enable-aptoide", "enable-apkpure", "enable-googleplay"}
         or key.endswith("-dlurl")
     }
+    # Source ranking uses the same split-selection proof as Stock.
+    source_cfg["stock-split-policy"] = str(target_cfg.get("stock-split-policy", "preserve"))
     signatures = config.get("upstream-signatures", {})
     package_signatures = signatures.get(package_name, []) if isinstance(signatures, dict) else []
     stock_security = config.get("stock-security", {})

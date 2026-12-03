@@ -93,7 +93,7 @@ jobs:
             --candidates-json "$candidates" \
             --arches-json '${{ inputs.arches }}' \
             --source-impl-hash '${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}' \
-            --stock-impl-hash '${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}' \
+            --stock-impl-hash '${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/stock_policy.py', 'scripts/cache_handoff.py') }}' \
             --target-key '${{ inputs.target_key }}' \
             --statuses-output source-discovery/planner-statuses \
             --report-output source-discovery/cache-prune.json)
