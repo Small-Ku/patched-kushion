@@ -289,4 +289,20 @@ for key, before in left.items():
         assert before['patchProfileHash'] == after['patchProfileHash']
 PYOWN
 
+# The inherited Google Play source policy must be explicit in source identity.
+sed 's/^enable-googleplay = true$/enable-googleplay = false/' "$root/config.toml" > "$tmp/no-play.toml"
+PATH="$tmp/bin:$PATH" python3 "$root/scripts/pipeline_plan.py" \
+  --config "$tmp/no-play.toml" --state "$tmp/state.json" \
+  --output "$tmp/no-play-plan.json" --repository example/patched-kushion > /dev/null
+python3 - "$tmp/plan.json" "$tmp/no-play-plan.json" <<'PYPLAY'
+import json, sys
+before, after = (json.load(open(p)) for p in sys.argv[1:])
+a = {r['key']: r for r in before['desired']}
+b = {r['key']: r for r in after['desired']}
+assert a.keys() == b.keys()
+for key in a:
+    assert a[key]['sourcePolicyHash'] != b[key]['sourcePolicyHash'], key
+    assert a[key]['patchProfileHash'] == b[key]['patchProfileHash'], key
+PYPLAY
+
 echo "pipeline planner test passed"
