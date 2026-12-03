@@ -302,3 +302,72 @@ PATH="$tmp/bin:$PATH" FAKE_GH_STATE="$tmp/fake/state.json" python3 "$root/script
 [ "$(jq -r .complete "$tmp/out-empty-optional-generation/publication-status.json")" = true ]
 [ "$(jq '.pending|length' "$tmp/out-empty-optional-generation/publication-status.json")" -eq 0 ]
 echo "release publisher optional no-result availability test passed"
+
+# Rebrand migration: preserve an old, now incompatible module alongside an
+# unrelated successful app, without marking it as a new Knit build or losing
+# the installed module's update feed.
+python3 - "$tmp" "$root" <<'PY_MIGRATION'
+import json, sys, hashlib, zipfile
+from pathlib import Path
+tmp, root = map(Path, sys.argv[1:])
+sys.path.insert(0, str(root / "scripts"))
+from release_state import LEGACY_TARGETS, migrate_release_state
+from pipeline_plan import load_state
+from publish_release import variant_is_compatible
+variants = {}
+ledger = {}
+for i, (old, new) in enumerate(LEGACY_TARGETS.items()):
+    key = old.lower() + "--arm64-v8a--module"
+    asset = {"target": old, "mode": "module", "arch": "arm64-v8a", "inputId": f"old-{i}",
+             "assetName": f"{old.lower()}-old.zip", "assetId": 900+i, "version": "1.0", "releaseTag": "6"}
+    variants[key] = asset
+    ledger[asset["inputId"]] = dict(asset)
+state = {"schemaVersion": 1, "variants": variants, "artifactsByInputId": ledger,
+         "fallback": {key: {"version": "1.0"} for key in variants},
+         "forwardCompatible": {}, "held": {}, "unavailable": {}}
+path = tmp / "legacy-state-all.json"
+path.write_text(json.dumps(state))
+migrated = load_state(path)
+assert migrate_release_state(migrated) == migrated
+assert json.loads(path.read_text()) == state
+for i, (old,new) in enumerate(LEGACY_TARGETS.items()):
+    key = old.lower() + "--arm64-v8a--module"
+    newkey = new.lower() + "--arm64-v8a--module"
+    expected = dict(variants[key], target=new)
+    assert migrated["variants"][newkey] == expected
+    assert migrated["artifactsByInputId"][f"old-{i}"] == expected
+    assert newkey in migrated["fallback"]
+    assert not variant_is_compatible({"version":"1.0", "inputId":"new-input"}, expected)
+conflict = dict(state, variants={**variants, "knittube--arm64-v8a--module":{"assetId":1}})
+try:
+    migrate_release_state(conflict)
+except SystemExit:
+    pass
+else:
+    raise AssertionError("conflicting migration accepted")
+old = {"target": "KouPhotos", "mode": "module", "arch": "arm64-v8a", "inputId":"old-module",
+       "assetName":"kouphotos-old.zip", "assetId": 9999, "version":"1.0", "releaseTag":"6"}
+with zipfile.ZipFile(tmp/"fake/assets/9999", "w") as z:
+    z.writestr("module.prop", "id=kouphotos-jhc-arm64\nname=KouPhotos\nversion=v1.0\nversionCode=6\nupdateJson=https://raw.githubusercontent.com/example/patched-kushion/update/kouphotos (arm64-v8a)-update.json\n")
+old["sha256"] = hashlib.sha256((tmp/"fake/assets/9999").read_bytes()).hexdigest().upper()
+(tmp/"migration-state.json").write_text(json.dumps({"schemaVersion":1,"generation":"old-gen","releaseTag":"6",
+    "variants":{"kouphotos--arm64-v8a--module":old}}))
+plan = {"schemaVersion":1,"repository":"example/patched-kushion","generation":"migration-gen","releaseTag":"99",
+        "desired":[{"key":"knitphotos--arm64-v8a--module","target":"KnitPhotos","mode":"module","arch":"arm64-v8a",
+                    "version":"2.0","inputId":"new-module","optional":False},
+                   {"key":"a--arm64-v8a--apk","target":"A","mode":"apk","arch":"arm64-v8a",
+                    "version":"2.0","inputId":"new-a","optional":False}]}
+(tmp/"migration-plan.json").write_text(json.dumps(plan))
+out = tmp/"migration-results/a"
+out.mkdir(parents=True)
+(out/"a.apk").write_bytes(b"new app")
+(out/"result.json").write_text(json.dumps({"schemaVersion":1,"key":"a--arm64-v8a--apk","target":"A","arch":"arm64-v8a",
+    "mode":"apk","version":"2.0","inputId":"new-a","assetName":"a.apk","sha256":hashlib.sha256(b"new app").hexdigest().upper()}))
+PY_MIGRATION
+PATH="$tmp/bin:$PATH" FAKE_GH_STATE="$tmp/fake/state.json" python3 "$root/scripts/publish_release.py" \
+  --plan "$tmp/migration-plan.json" --state "$tmp/migration-state.json" --artifacts "$tmp/migration-results" --output-dir "$tmp/out-migration"
+jq -e '.variants["knitphotos--arm64-v8a--module"] | .inputId=="old-module" and .target=="KnitPhotos" and .assetName=="kouphotos-old.zip" and .releaseTag=="99"' "$tmp/out-migration/build-state.json" >/dev/null
+jq -e '.complete==false' "$tmp/out-migration/build-state.json" >/dev/null
+jq -e '.pending | index("knitphotos--arm64-v8a--module") != null' "$tmp/out-migration/publication-status.json" >/dev/null
+jq -e '.versionCode==6 and .zipUrl=="https://github.com/example/patched-kushion/releases/download/99/kouphotos-old.zip"' "$tmp/out-migration/kouphotos (arm64-v8a)-update.json" >/dev/null
+echo "rebrand state migration and stale module update retention passed"

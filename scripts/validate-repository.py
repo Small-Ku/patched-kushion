@@ -34,25 +34,25 @@ assert apps
 for name, app in apps.items():
     assert ("build" in app) != ("release" in app), name
 
-assert apps["KouTube"]["package-name"] == "de.kwoo.shion.youtube"
-assert apps["KouTube"]["upstream-package"] == "com.google.android.youtube"
-assert apps["KouMusik"]["package-name"] == "de.kwoo.shion.music"
-assert apps["KouMusik"]["build"]["arches"] == ["arm64-v8a"]
+assert apps["KnitTube"]["package-name"] == "de.kwoo.shion.youtube"
+assert apps["KnitTube"]["upstream-package"] == "com.google.android.youtube"
+assert apps["KnitMusic"]["package-name"] == "de.kwoo.shion.music"
+assert apps["KnitMusic"]["build"]["arches"] == ["arm64-v8a"]
 assert "KouX" not in apps
 assert "KouThreads" not in apps
 assert "KouFacebook" not in apps
-assert apps["KouPhotos"]["package-name"] == "de.kwoo.shion.photos"
-photos = apps["KouPhotos"]["build"]
+assert apps["KnitPhotos"]["package-name"] == "de.kwoo.shion.photos"
+photos = apps["KnitPhotos"]["build"]
 assert photos["patches-source"] == "RookieEnough/De-Vanced"
 assert photos["build-mode"] == "both"
 assert "arch" not in photos and "arches" not in photos
 
 knit_branding = {
-    "KouTube": ("KnitTube", "de.kwoo.shion.youtube", "tube"),
-    "KouMusik": ("KnitMusic", "de.kwoo.shion.music", "music"),
-    "KouPhotos": ("KnitPhotos", "de.kwoo.shion.photos", "photos"),
-    "KouInstagram": ("Knitstagram", "de.kwoo.shion.instagram", "instagram"),
-    "KouMessenger": ("Knittenger", "de.kwoo.shion.messenger", "messenger"),
+    "KnitTube": ("KnitTube", "de.kwoo.shion.youtube", "tube"),
+    "KnitMusic": ("KnitMusic", "de.kwoo.shion.music", "music"),
+    "KnitPhotos": ("KnitPhotos", "de.kwoo.shion.photos", "photos"),
+    "Knitstagram": ("Knitstagram", "de.kwoo.shion.instagram", "instagram"),
+    "Knittenger": ("Knittenger", "de.kwoo.shion.messenger", "messenger"),
 }
 for target, (display_name, package, artwork) in knit_branding.items():
     app = apps[target]

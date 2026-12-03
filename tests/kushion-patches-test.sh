@@ -4,20 +4,62 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 source utils.sh
 primary=$'Name: Clone app\nName: GmsCore support'
-bundle_listing=$'Name: KouPhotos distribution identity\nName: Knit launcher branding'
-[ "$(select_auxiliary_identity_patch apk KouPhotos "$primary" "$bundle_listing")" = 'KouPhotos distribution identity' ]
-[ "$(select_auxiliary_identity_patch module KouPhotos "$primary" "$bundle_listing")" = '' ]
-! select_auxiliary_identity_patch apk KouPhotos "$primary" 'Name: Clone app' >/dev/null 2>&1
-[ "$(select_auxiliary_identity_patch apk KouTube "$primary" 'Name: Clone app')" = '' ]
+bundle_listing=$'Name: KnitPhotos distribution identity\nName: Knit launcher branding'
+[ "$(select_auxiliary_identity_patch apk KnitPhotos "$primary" "$bundle_listing")" = 'KnitPhotos distribution identity' ]
+[ "$(select_auxiliary_identity_patch module KnitPhotos "$primary" "$bundle_listing")" = '' ]
+! select_auxiliary_identity_patch apk KnitPhotos "$primary" 'Name: Clone app' >/dev/null 2>&1
+[ "$(select_auxiliary_identity_patch apk KnitTube "$primary" 'Name: Clone app')" = '' ]
 [ "$(select_auxiliary_identity_patch apk Other 'Name: Feature' 'Name: Clone app')" = 'Clone app' ]
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf 'fixture-mpp' > "$tmp/kushion-patches.mpp"
-patch_apk() { printf '%s\n' "$3" > "$tmp/options"; }
-apply_kushion_patches input output KouPhotos de.kwoo.shion.photos cli "$tmp/kushion-patches.mpp"
-[ "$(cat "$tmp/options")" = '--exclusive -e "KouPhotos distribution identity" -e "Knit launcher branding" -OtargetPackage=de.kwoo.shion.photos -OupstreamPackage=com.google.android.apps.photos' ]
-apply_kushion_patches input output KouMusik de.kwoo.shion.music cli "$tmp/kushion-patches.mpp"
+# Exercise the real patch runner with a CLI that can report success while
+# skipping the explicitly required feature. No output may survive that case.
+(
+    TEMP_DIR="$tmp" OS=Linux
+    APK_PATCHER_KEYSTORE=fixture APK_KEY_PASSWORD=fixture APK_KEYSTORE_PASSWORD=fixture
+    APK_SIGNER_NAME=fixture APK_KEY_ALIAS=fixture
+    java() {
+        local out="" result=""
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                -o) out=$2; shift ;;
+                --result-file) result=$2; shift ;;
+            esac
+            shift
+        done
+        printf 'fixture APK' > "$out"
+        printf '%s' "$REPORT" > "$result"
+    }
+    required='KnitPhotos account-scoped backup folders'
+    REPORT='{"success":true,"appliedPatches":[],"failedPatches":[]}'
+    ! patch_apk input "$tmp/skipped.apk" '' cli mpp "$required"
+    [ ! -e "$tmp/skipped.apk" ]
+    REPORT='{"success":false,"appliedPatches":["KnitPhotos account-scoped backup folders"],"failedPatches":[{}]}'
+    ! patch_apk input "$tmp/failed.apk" '' cli mpp "$required"
+    [ ! -e "$tmp/failed.apk" ]
+    REPORT='{"success":true,"appliedPatches":["KnitPhotos account-scoped backup folders"],"failedPatches":[]}'
+    patch_apk input "$tmp/applied.apk" '' cli mpp "$required"
+    [ -s "$tmp/applied.apk" ]
+)
+patch_apk() { printf '%s\n' "$3" > "$tmp/options"; printf '%s\n' "${6:-}" > "$tmp/required"; }
+apply_kushion_patches input output KnitPhotos de.kwoo.shion.photos cli "$tmp/kushion-patches.mpp" apk
+[ "$(cat "$tmp/options")" = '--exclusive -e "KnitPhotos distribution identity" -e "Knit launcher branding" -e "KnitPhotos account-scoped backup folders" -OtargetPackage=de.kwoo.shion.photos -OupstreamPackage=com.google.android.apps.photos' ]
+[ "$(cat "$tmp/required")" = 'KnitPhotos account-scoped backup folders' ]
+apply_kushion_patches input output KnitPhotos de.kwoo.shion.photos cli "$tmp/kushion-patches.mpp" module
+[ "$(cat "$tmp/options")" = '--exclusive -e "Knit launcher branding" -e "KnitPhotos account-scoped backup folders"' ]
+[ "$(cat "$tmp/required")" = 'KnitPhotos account-scoped backup folders' ]
+apply_kushion_patches input output KnitMusic de.kwoo.shion.music cli "$tmp/kushion-patches.mpp"
 [ "$(cat "$tmp/options")" = '--exclusive -e "Knit launcher branding"' ]
+[ -z "$(cat "$tmp/required")" ]
+for target in KnitTube KnitMusic Knitstagram Knittenger; do
+    apply_kushion_patches input output "$target" unused cli "$tmp/kushion-patches.mpp" module
+    [ "$(cat "$tmp/options")" = '--exclusive -e "Knit launcher branding"' ]
+    [ -z "$(cat "$tmp/required")" ]
+    [ "$(python3 scripts/kushion_patches.py supports --target "$target" --mode module)" = true ]
+done
+[ "$(python3 scripts/kushion_patches.py supports --target KnitPhotos --mode module)" = true ]
+[ "$(python3 scripts/kushion_patches.py supports --target sing-box --mode module)" = false ]
 python3 - <<'PY'
 import json, sys, tempfile, tomllib
 from pathlib import Path
@@ -32,10 +74,10 @@ for target, (package, name) in kushion.KNIT_TARGETS.items():
     assert config[target]['display-name'] == name
     assert kushion.supports_target(target)
     assert kushion.planned_bundle(target, 'apk', package, None)['kind'] == 'in-repo'
-    assert kushion.planned_bundle(target, 'module', package, None) is None
+    assert kushion.planned_bundle(target, 'module', package, None)['kind'] == 'in-repo'
 assert kushion.planned_bundle('sing-box', 'apk', 'io.nekohasekai.sfa', None) is None
 assert not any('launcher-' in key for app in config.values() for key in app.get('build', {}))
-assert 'identity-patches-source' not in config['KouPhotos']['build']
+assert 'identity-patches-source' not in config['KnitPhotos']['build']
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     bundle = root / kushion.BUNDLE
@@ -50,7 +92,7 @@ with tempfile.TemporaryDirectory() as directory:
     else: raise AssertionError('tampered MPP accepted')
     assert sha_json({'kushionPatches': one}) != sha_json({'kushionPatches': two})
     assert patch_profile_hash({}, {}, None, one, {}, 'apk', 'de.kwoo.shion.photos', 'fixture-implementation') != patch_profile_hash({}, {}, None, two, {}, 'apk', 'de.kwoo.shion.photos', 'fixture-implementation')
-    assert patch_profile_hash({}, {}, None, one, {}, 'module', '', 'fixture-implementation') == patch_profile_hash({}, {}, None, two, {}, 'module', '', 'fixture-implementation')
+    assert patch_profile_hash({}, {}, None, one, {}, 'module', '', 'fixture-implementation') != patch_profile_hash({}, {}, None, two, {}, 'module', '', 'fixture-implementation')
     source = root/'source'; source.mkdir()
     file = source/'patch.kt'; file.write_text('one')
     first = kushion.source_digest(source)
@@ -81,8 +123,9 @@ with tempfile.TemporaryDirectory() as directory:
     handoff = root/'kushion-patches-handoff'; handoff.mkdir()
     for file in artifact.iterdir():
         (handoff/file.name).write_bytes(file.read_bytes())
-    planned = kushion.planned_bundle('KouPhotos', 'apk', 'de.kwoo.shion.photos', handoff/'kushion-patches.json')
+    planned = kushion.planned_bundle('KnitPhotos', 'apk', 'de.kwoo.shion.photos', handoff/'kushion-patches.json')
     assert planned == built_identity
+    assert kushion.planned_bundle('KnitPhotos', 'module', 'de.kwoo.shion.photos', handoff/'kushion-patches.json') == built_identity
     assert kushion.verify(handoff, planned) == built_identity
     assert kushion.source_digest() == repo_source_digest
 correct = '''E: manifest (line=1)
@@ -118,6 +161,8 @@ arch = Path('.github/workflows/build-arch.yml').read_text()
 assert 'Download Kushion Patches' in arch and 'Verify Planned Kushion Patches' in arch
 assert 'scripts/build-kushion-patches.sh' not in arch
 assert 'matrix.variant.kushionPatches != null' in arch
+assert 'app_args[target]=$table_name' in Path('build.sh').read_text()
+assert 'compatibleWith(*PHOTOS_PACKAGES.toTypedArray())' in Path('kushion-patches/patches/src/main/kotlin/de/kwoo/shion/patches/photos/AccountScopedFoldersPatch.kt').read_text()
 assert 'path: kushion-patches-handoff' in arch
 assert 'verify --root kushion-patches-handoff' in arch
 assert "KUSHION_PATCHES_DIR: ${{ matrix.variant.kushionPatches != null" in arch

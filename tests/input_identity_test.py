@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import pipeline_plan as planner
+from kushion_patches import requires_bundle
 
 
 def plan(root, text, profile="dev"):
@@ -26,7 +27,7 @@ def plan(root, text, profile="dev"):
         resolve_target_versions=lambda target, cfg, arches, *_: (['2.0'], arches),
         release_tag_for_generation=lambda *_: '42',
         gh_json_optional=lambda *_: None,
-        planned_bundle=lambda target, mode, *_: {'sha256': 'fixture-mpp'} if mode == 'apk' else None,
+        planned_bundle=lambda target, mode, *_: {'sha256': 'fixture-mpp'} if requires_bundle(target, mode) else None,
     ), patch.object(sys, 'argv', ['pipeline_plan.py', '--config', str(config),
             '--state', str(root / 'state.json'), '--output', str(output),
             '--repository', 'example/patched-kushion']), patch.dict(os.environ, {'PACKAGING_PROFILE': profile}), redirect_stdout(io.StringIO()):
@@ -53,8 +54,8 @@ def main():
         assert changed_targets(baseline, plan(root, fdroid)) == set()
         photos = config.replace("'Spoof features'", "'Different fixture patch'")
         assert photos != config
-        assert changed_targets(baseline, plan(root, photos)) == {'KouPhotos'}
-        assert changed_targets(baseline, plan(root, photos), 'patchProfileHash') == {'KouPhotos'}
+        assert changed_targets(baseline, plan(root, photos)) == {'KnitPhotos'}
+        assert changed_targets(baseline, plan(root, photos), 'patchProfileHash') == {'KnitPhotos'}
         release = plan(root, config, 'release')
         assert changed_targets(baseline, release) == all_targets
         assert changed_targets(baseline, release, 'patchProfileHash') == set()
@@ -65,8 +66,8 @@ def main():
         pin = re.sub(r'(?m)^("com\.google\.android\.apps\.photos" = \[")[0-9a-f]+("\])$', r'\g<1>' + 'a' * 64 + r'\2', config)
         assert pin != config
         pinned = plan(root, pin)
-        assert changed_targets(baseline, pinned) == {'KouPhotos'}
-        assert changed_targets(baseline, pinned, 'sourcePolicyHash') == {'KouPhotos'}
+        assert changed_targets(baseline, pinned) == {'KnitPhotos'}
+        assert changed_targets(baseline, pinned, 'sourcePolicyHash') == {'KnitPhotos'}
         security = config.replace('cross-source-verification = "opportunistic"', 'cross-source-verification = "off"')
         assert security != config
         assert changed_targets(baseline, plan(root, security)) == all_targets

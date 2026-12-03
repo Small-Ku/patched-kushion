@@ -10,11 +10,11 @@ from pathlib import Path
 SOURCE = Path("kushion-patches")
 BUNDLE = "kushion-patches.mpp"
 KNIT_TARGETS = {
-    "KouTube": ("de.kwoo.shion.youtube", "KnitTube"),
-    "KouMusik": ("de.kwoo.shion.music", "KnitMusic"),
-    "KouPhotos": ("de.kwoo.shion.photos", "KnitPhotos"),
-    "KouInstagram": ("de.kwoo.shion.instagram", "Knitstagram"),
-    "KouMessenger": ("de.kwoo.shion.messenger", "Knittenger"),
+    "KnitTube": ("de.kwoo.shion.youtube", "KnitTube"),
+    "KnitMusic": ("de.kwoo.shion.music", "KnitMusic"),
+    "KnitPhotos": ("de.kwoo.shion.photos", "KnitPhotos"),
+    "Knitstagram": ("de.kwoo.shion.instagram", "Knitstagram"),
+    "Knittenger": ("de.kwoo.shion.messenger", "Knittenger"),
 }
 
 
@@ -47,8 +47,12 @@ def verify(root: Path, expected: dict | None = None) -> dict:
     return actual
 
 
+def requires_bundle(target: str, mode: str) -> bool:
+    return target in KNIT_TARGETS and mode in {"apk", "module", "both"}
+
+
 def planned_bundle(target: str, mode: str, package_name: str, manifest: Path | None) -> dict | None:
-    if mode != "apk" or target not in KNIT_TARGETS:
+    if not requires_bundle(target, mode):
         return None
     expected_package, _ = KNIT_TARGETS[target]
     if package_name != expected_package:
@@ -67,13 +71,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["write", "verify", "supports"])
     parser.add_argument("--target")
+    parser.add_argument("--mode", choices=("apk", "module", "both"), default="apk")
     parser.add_argument("--root", type=Path)
     parser.add_argument("--expected", type=Path)
     args = parser.parse_args()
     if args.command == "supports":
         if not args.target:
             raise SystemExit("supports requires --target")
-        print("true" if supports_target(args.target) else "false")
+        print("true" if requires_bundle(args.target, args.mode) else "false")
         return
     if args.root is None:
         raise SystemExit(f"{args.command} requires --root")

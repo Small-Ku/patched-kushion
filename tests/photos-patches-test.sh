@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 python3 - "$root/config.toml" <<'PY'
 import shlex, sys, tomllib
-cfg=tomllib.load(open(sys.argv[1],'rb'))['apps']['KouPhotos']['build']
+cfg=tomllib.load(open(sys.argv[1],'rb'))['apps']['KnitPhotos']['build']
 assert cfg['patches-source']=='RookieEnough/De-Vanced'
 assert cfg['exclusive-patches'] is True
 selected=set()

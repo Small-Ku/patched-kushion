@@ -60,7 +60,7 @@ External release rules and certificate pins live with each app in [`config.toml`
 GitHub Releases provide root module ZIPs.
 F-Droid does not publish these ZIPs.
 
-Root modules keep the upstream package name because they replace or mount over the stock app.
+Root modules use the same Knit launcher names and artwork as non-root APKs. They keep the upstream package name because they replace or mount over the stock app. Existing module IDs and update URLs remain unchanged.
 
 If Play Store updates interfere with a YouTube or YouTube Music module, use [zygisk-detach](https://github.com/j-hc/zygisk-detach).
 For mount problems, see [rvmm-zygisk-mount](https://github.com/j-hc/rvmm-zygisk-mount).
