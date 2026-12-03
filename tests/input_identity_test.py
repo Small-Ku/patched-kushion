@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import pipeline_plan as planner
 
 
-def plan(root, text):
+def plan(root, text, profile="dev"):
     config = root / 'fixture.toml'
     config.write_text(text, encoding='utf-8')
     output = root / 'plan.json'
@@ -29,7 +29,7 @@ def plan(root, text):
         planned_bundle=lambda target, mode, *_: {'sha256': 'fixture-mpp'} if mode == 'apk' else None,
     ), patch.object(sys, 'argv', ['pipeline_plan.py', '--config', str(config),
             '--state', str(root / 'state.json'), '--output', str(output),
-            '--repository', 'example/patched-kushion']), patch.dict(os.environ, {'PACKAGING_PROFILE': 'dev'}), redirect_stdout(io.StringIO()):
+            '--repository', 'example/patched-kushion']), patch.dict(os.environ, {'PACKAGING_PROFILE': profile}), redirect_stdout(io.StringIO()):
         planner.main()
     return json.loads(output.read_text())
 
@@ -54,6 +54,14 @@ def main():
         photos = config.replace("'Spoof features'", "'Different fixture patch'")
         assert photos != config
         assert changed_targets(baseline, plan(root, photos)) == {'KouPhotos'}
+        assert changed_targets(baseline, plan(root, photos), 'patchProfileHash') == {'KouPhotos'}
+        release = plan(root, config, 'release')
+        assert changed_targets(baseline, release) == all_targets
+        assert changed_targets(baseline, release, 'patchProfileHash') == set()
+        compressed = config.replace('[build]\n', '[build]\ncompression-level = 1\n', 1)
+        assert compressed != config
+        assert changed_targets(baseline, plan(root, compressed)) == all_targets
+        assert changed_targets(baseline, plan(root, compressed), 'patchProfileHash') == set()
         pin = re.sub(r'(?m)^("com\.google\.android\.apps\.photos" = \[")[0-9a-f]+("\])$', r'\g<1>' + 'a' * 64 + r'\2', config)
         assert pin != config
         pinned = plan(root, pin)
@@ -82,7 +90,9 @@ def main():
         original = path.read_bytes()
         try:
             path.write_bytes(original + b'\n# package implementation fixture\n')
-            assert changed_targets(baseline, plan(root, config)) == all_targets
+            updated = plan(root, config)
+            assert changed_targets(baseline, updated) == all_targets
+            assert changed_targets(baseline, updated, "patchProfileHash") == set()
         finally:
             path.write_bytes(original)
     print('input identity scope test passed')

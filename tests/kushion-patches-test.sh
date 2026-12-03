@@ -49,8 +49,8 @@ with tempfile.TemporaryDirectory() as directory:
     except SystemExit: pass
     else: raise AssertionError('tampered MPP accepted')
     assert sha_json({'kushionPatches': one}) != sha_json({'kushionPatches': two})
-    assert patch_profile_hash({}, {}, None, one, {}, 'apk', 'de.kwoo.shion.photos') != patch_profile_hash({}, {}, None, two, {}, 'apk', 'de.kwoo.shion.photos')
-    assert patch_profile_hash({}, {}, None, one, {}, 'module', '') == patch_profile_hash({}, {}, None, two, {}, 'module', '')
+    assert patch_profile_hash({}, {}, None, one, {}, 'apk', 'de.kwoo.shion.photos', 'fixture-implementation') != patch_profile_hash({}, {}, None, two, {}, 'apk', 'de.kwoo.shion.photos', 'fixture-implementation')
+    assert patch_profile_hash({}, {}, None, one, {}, 'module', '', 'fixture-implementation') == patch_profile_hash({}, {}, None, two, {}, 'module', '', 'fixture-implementation')
     source = root/'source'; source.mkdir()
     file = source/'patch.kt'; file.write_text('one')
     first = kushion.source_digest(source)
