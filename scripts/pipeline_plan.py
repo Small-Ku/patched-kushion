@@ -557,7 +557,14 @@ def main() -> None:
         "git", "ls-files", "-z", "--", "build.sh", "utils.sh", "NOTICE",
         "pixi.lock", "module", "bin", "scripts",
     ]).decode("utf-8")
-    builder_digest = file_digest([Path(p) for p in tracked.split("\0") if p])
+    # Reports and measurements do not define the produced APK/module bytes.
+    reporting_only = {
+        "scripts/ci_summary.py", "scripts/cache_metrics.py",
+        "scripts/build_diagnostics.py", "scripts/benchmark_stock_cache.py",
+        "scripts/benchmark-stock-cache.sh",
+    }
+    builder_paths = [Path(p) for p in tracked.split("\0") if p and p not in reporting_only]
+    builder_digest = file_digest(builder_paths)
 
     release_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
     desired: list[dict[str, Any]] = []
