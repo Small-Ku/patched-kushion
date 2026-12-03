@@ -41,12 +41,12 @@ A patched non-root app keeps its stable published package name at app level.
 The upstream package used for stock acquisition and patch compatibility is separate:
 
 ```toml
-[apps.KouTube]
-display-name = "KouTube"
+[apps.KnitTube]
+display-name = "KnitTube"
 package-name = "de.kwoo.shion.youtube"
 upstream-package = "com.google.android.youtube"
 
-[apps.KouTube.build]
+[apps.KnitTube.build]
 build-mode = "both"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 uptodown-dlurl = "https://youtube.en.uptodown.com/android"
@@ -60,7 +60,7 @@ Do not change a published stable package name.
 The builder manages the compatible package-name patch (`Clone app` or `Change package name`) and verifies the final package with `aapt2`.
 If the primary patch bundle has no compatible package-name patch, `identity-patches-source` can name an external bundle for an APK-only identity pass. The planner fingerprints this bundle so a new release invalidates cached APKs. Root modules keep the upstream package name.
 
-The five patched apps use a same-source Kushion Patches pass for Knit launcher branding. KouPhotos also applies its distribution identity in this pass. The planner fingerprints the source and built MPP for APK variants. The Update workflow builds the MPP once and sends the verified artifact to each APK job. A local build uses `KUSHION_PATCHES_DIR` when it points to a verified handoff directory. Otherwise it builds the MPP from `kushion-patches/`. Root modules do not run this pass. See [KouPhotos identity](docs/kouphotos-identity.md) for the distribution contract.
+The five patched apps use a same-source Kushion Patches pass for Knit launcher branding. KnitPhotos also applies its distribution identity in this pass. The planner fingerprints the source and built MPP for both APK and module variants. The Update workflow builds the MPP once and sends the verified artifact to each consuming job. A local build uses `KUSHION_PATCHES_DIR` when it points to a verified handoff directory. Otherwise it builds the MPP from `kushion-patches/`. Root modules use the same branding and Photos account backup patches without changing the upstream package. See [KnitPhotos identity](docs/knitphotos-identity.md) for the distribution contract.
 
 ### Per-app build options
 
@@ -106,6 +106,7 @@ enable-apkpure = true
 enable-googleplay = true
 
 module-prop-name = "some-app-module"
+module-update-name = "some-app" # Existing update filename stem; retain after publication.
 dpi = "360-480dpi"
 arch = "arm64-v8a"
 ```

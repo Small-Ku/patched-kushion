@@ -8,13 +8,14 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from knit_artwork import RESOURCE_PATHS
+from app_catalog import read_toml
 
 TARGETS = {
-    "KouTube": ("de.kwoo.shion.youtube", "KnitTube"),
-    "KouMusik": ("de.kwoo.shion.music", "KnitMusic"),
-    "KouPhotos": ("de.kwoo.shion.photos", "KnitPhotos"),
-    "KouInstagram": ("de.kwoo.shion.instagram", "Knitstagram"),
-    "KouMessenger": ("de.kwoo.shion.messenger", "Knittenger"),
+    "KnitTube": ("de.kwoo.shion.youtube", "KnitTube"),
+    "KnitMusic": ("de.kwoo.shion.music", "KnitMusic"),
+    "KnitPhotos": ("de.kwoo.shion.photos", "KnitPhotos"),
+    "Knitstagram": ("de.kwoo.shion.instagram", "Knitstagram"),
+    "Knittenger": ("de.kwoo.shion.messenger", "Knittenger"),
 }
 ANDROID = "android"
 
@@ -77,6 +78,7 @@ def main() -> None:
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--target", required=True)
     parser.add_argument("--package", required=True)
+    parser.add_argument("--mode", choices=("apk", "module"), default="apk")
     parser.add_argument("--aapt", required=True)
     parser.add_argument("--aapt2", required=True)
     args = parser.parse_args()
@@ -84,6 +86,9 @@ def main() -> None:
     if args.target not in TARGETS:
         raise SystemExit(f"Knit branding is not configured for target {args.target}")
     expected_package, expected_name = TARGETS[args.target]
+    if args.mode == "module":
+        config = read_toml(Path(__file__).resolve().parents[1] / "config.toml")
+        expected_package = config["apps"][args.target]["upstream-package"]
     if args.package != expected_package:
         raise SystemExit(f"{args.target} expects package {expected_package}, got {args.package}")
     if not args.apk.is_file():

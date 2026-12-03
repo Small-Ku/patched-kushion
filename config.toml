@@ -25,35 +25,41 @@ deny-indicators = ["38.190.225.166"]
 
 # Patched apps. package-name is the stable non-root distribution identity;
 # upstream-package is the package used to resolve and verify stock APKs.
-[apps.KouTube]
+[apps.KnitTube]
 display-name = "KnitTube"
 package-name = "de.kwoo.shion.youtube"
 upstream-package = "com.google.android.youtube"
 
-[apps.KouTube.build]
+[apps.KnitTube.build]
+module-prop-name = "koutube-jhc"
+module-update-name = "koutube"
 build-mode = "both"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 uptodown-dlurl = "https://youtube.en.uptodown.com/android"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.youtube"
 
-[apps.KouMusik]
+[apps.KnitMusic]
 display-name = "KnitMusic"
 package-name = "de.kwoo.shion.music"
 upstream-package = "com.google.android.apps.youtube.music"
 
-[apps.KouMusik.build]
+[apps.KnitMusic.build]
+module-prop-name = "koumusik-jhc"
+module-update-name = "koumusik"
 build-mode = "both"
 arches = ["arm64-v8a"]
 apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube-music"
 uptodown-dlurl = "https://youtube-music.en.uptodown.com/android"
 archive-dlurl = "https://archive.org/download/jhc-apks/apks/com.google.android.apps.youtube.music"
 
-[apps.KouInstagram]
+[apps.Knitstagram]
 display-name = "Knitstagram"
 package-name = "de.kwoo.shion.instagram"
 upstream-package = "com.instagram.android"
 
-[apps.KouInstagram.build]
+[apps.Knitstagram.build]
+module-prop-name = "kouinstagram-jhc"
+module-update-name = "kouinstagram"
 patches-source = "crimera/piko"
 patch-brand = "Piko"
 build-mode = "both"
@@ -62,12 +68,14 @@ apkmirror-dlurl = "https://www.apkmirror.com/apk/instagram/instagram-instagram"
 uptodown-dlurl = "https://instagram.en.uptodown.com/android"
 apkfab-dlurl = "https://apkfab.com/instagram/com.instagram.android"
 
-[apps.KouMessenger]
+[apps.Knittenger]
 display-name = "Knittenger"
 package-name = "de.kwoo.shion.messenger"
 upstream-package = "com.facebook.orca"
 
-[apps.KouMessenger.build]
+[apps.Knittenger.build]
+module-prop-name = "koumessenger-jhc"
+module-update-name = "koumessenger"
 patches-source = "RookieEnough/De-Vanced"
 patch-brand = "De-Vanced"
 build-mode = "both"
@@ -75,12 +83,14 @@ arch = "both"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/facebook-2/messenger"
 uptodown-dlurl = "https://facebook-messenger.en.uptodown.com/android"
 
-[apps.KouPhotos]
+[apps.KnitPhotos]
 display-name = "KnitPhotos"
 package-name = "de.kwoo.shion.photos"
 upstream-package = "com.google.android.apps.photos"
 
-[apps.KouPhotos.build]
+[apps.KnitPhotos.build]
+module-prop-name = "kouphotos-jhc"
+module-update-name = "kouphotos"
 patches-source = "RookieEnough/De-Vanced"
 patch-brand = "De-Vanced"
 build-mode = "both"
