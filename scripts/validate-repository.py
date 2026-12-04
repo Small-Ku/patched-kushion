@@ -200,6 +200,22 @@ assert "No source-ready version node remains" in build_workflow
 assert "source-discovery/source-graph.json" in build_workflow
 validate_workflow = pathlib.Path(".github/workflows/validate.yml").read_text()
 assert validate_workflow.count("pixi run ci-validate") == 1
+assert "run: python3 scripts/validation_scope.py" in validate_workflow
+assert "VALIDATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}" in validate_workflow
+assert "  scope:\n" not in validate_workflow
+assert "needs: scope" not in validate_workflow
+repository_job, patch_job = validate_workflow.split("  kushion-patches:\n")
+assert "steps.scope.outputs" not in repository_job
+assert "id: scope" not in repository_job
+assert patch_job.count("if: steps.scope.outputs.build-patches != 'false'") == 4
+assert patch_job.index("id: scope") < patch_job.index("uses: ./.github/actions/setup-toolchain")
+for marker in (
+    "- name: Set Up Locked Toolchain",
+    "- uses: ./.github/actions/prepare-knit-artwork",
+    "- name: Build and Test Kushion Patches",
+    "- uses: actions/upload-artifact@v7",
+):
+    assert marker + "\n        if: steps.scope.outputs.build-patches != 'false'" in patch_job
 assert "tests/" not in validate_workflow
 assert "scripts/validate-repository.sh" not in validate_workflow
 validate_runner = pathlib.Path("scripts/validate-repository.sh").read_text()

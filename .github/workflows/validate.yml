@@ -34,14 +34,25 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - name: Select Validation Scope
+        id: scope
+        env:
+          VALIDATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/validation_scope.py
       - name: Set Up Locked Toolchain
+        if: steps.scope.outputs.build-patches != 'false'
         uses: ./.github/actions/setup-toolchain
       - uses: ./.github/actions/prepare-knit-artwork
+        if: steps.scope.outputs.build-patches != 'false'
       - name: Build and Test Kushion Patches
+        if: steps.scope.outputs.build-patches != 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/build-kushion-patches.sh "$RUNNER_TEMP/kushion-patches"
       - uses: actions/upload-artifact@v7
+        if: steps.scope.outputs.build-patches != 'false'
         with:
           name: kushion-patches-validation
           path: ${{ runner.temp }}/kushion-patches/

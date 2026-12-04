@@ -12,6 +12,16 @@ Android Build Tools remain Google SDK components rather than Conda packages. Pix
 
 The setup-pixi cache restores the locked environment and therefore avoids repeatedly downloading GraalVM/Python packages. This is not a persistent GraalJIT machine-code cache: each new JVM process still profiles and compiles hot code for that process. Long-running or batched JVM work can benefit from GraalJIT warm-up; cross-run reuse currently comes from dependency/tool/input caches rather than saved JIT code.
 
+## Validation scope
+
+Every Validate run executes Verify Repository under the locked Pixi toolchain.
+Build and Test Kushion Patches additionally compiles/tests the MPP and prepares Knit artwork when patch inputs, shared tooling, the validation workflow, or unknown paths change.
+The Patch job's first step after checkout compares the checked-out tree with the PR base or the push event's previous commit, fetching only the specific base if needed.
+It uses an explicit list of audited repository-only inputs in `scripts/validation_scope.py`; F-Droid, stock acquisition, packaging and their repository tests do not require a redundant MPP build.
+Renames include both old and new paths. Manual runs, unavailable comparisons and unknown paths request full validation.
+Scope selection uses only runner Git and standard-library Python. The two validation jobs run in parallel; an explicit repository-only result skips toolchain setup, artwork preparation, MPP build/test and artifact upload within the Patch job. The job still starts a runner and checks out the source.
+The production Update pipeline and artifact validation are unchanged.
+
 ## Actions summaries
 
 Verbose stage output is diagnostic data, not the primary user interface. Source, Stock, and Patch keep full captured logs in short-lived artifacts, while every stage also writes a compact structured handoff and a `$GITHUB_STEP_SUMMARY` section.
