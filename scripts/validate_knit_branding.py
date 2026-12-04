@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
+import hashlib
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -73,6 +76,20 @@ def find_app(root: Node) -> Node:
     return app
 
 
+def validate_original_certificate(app: Node, pins: list[str]) -> None:
+    """Validate the certificate consumed by Piko, not the APK signing block."""
+    values = [node.attrs.get("value", "") for node in app.children
+              if node.tag == "meta-data" and node.attrs.get("name") == "app.morphe.ORIGINAL_SIGNATURE"]
+    if len(values) != 1 or not values[0]:
+        raise SystemExit("Knitstagram original certificate metadata is missing or ambiguous")
+    try:
+        fingerprint = hashlib.sha256(base64.b64decode(values[0], validate=True)).hexdigest()
+    except (ValueError, binascii.Error):
+        raise SystemExit("Knitstagram original certificate metadata is malformed") from None
+    if fingerprint not in {pin.lower() for pin in pins}:
+        raise SystemExit("Knitstagram original certificate does not match an upstream signer pin")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", required=True, type=Path)
@@ -117,6 +134,10 @@ def main() -> None:
 
     root = xmltree(manifest_text)
     app = find_app(root)
+    if args.target == "Knitstagram":
+        config = read_toml(Path(__file__).resolve().parents[1] / "config.toml")
+        upstream = config["apps"][args.target]["upstream-package"]
+        validate_original_certificate(app, config["upstream-signatures"][upstream])
     if app.attrs.get("label") != expected_name:
         raise SystemExit(f"application label mismatch: expected {expected_name}")
     if app.attrs.get("icon") != icon_id or app.attrs.get("roundIcon") != icon_id:

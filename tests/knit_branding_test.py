@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import base64
+import hashlib
 import io
 import sys
 import tomllib
@@ -27,6 +29,9 @@ RESOURCE_OUTPUT = "\n".join([
 
 
 def manifest_output(package: str, name: str, icon: str = "@0x7f110032") -> str:
+    cert = ""
+    if name == "Knitstagram":
+        cert = '      E: meta-data (line=2)\n        A: android:name="app.morphe.ORIGINAL_SIGNATURE"\n        A: android:value="' + base64.b64encode(b"fixture certificate").decode() + '"\n'
     return f"""\
 N: android=http://schemas.android.com/apk/res/android
   E: manifest (line=1)
@@ -35,7 +40,7 @@ N: android=http://schemas.android.com/apk/res/android
       A: android:label(0x01010001)="{name}" (Raw: "{name}")
       A: android:icon(0x01010002)={icon}
       A: android:roundIcon(0x0101052c)={icon}
-      E: activity (line=3)
+{cert}      E: activity (line=3)
         A: android:label(0x01010001)="{name}" (Raw: "{name}")
         A: android:icon(0x01010002)={icon}
         E: intent-filter (line=4)
@@ -104,6 +109,26 @@ def main() -> None:
         assert recipe["name"] == name
 
     original_run = validate_knit_branding.run
+    original_read_toml = validate_knit_branding.read_toml
+    mock_config = tomllib.loads((ROOT / "config.toml").read_text())
+    mock_config["upstream-signatures"]["com.instagram.android"] = [hashlib.sha256(b"fixture certificate").hexdigest()]
+    validate_knit_branding.read_toml = lambda _: mock_config
+    node = validate_knit_branding.find_app(validate_knit_branding.xmltree(manifest_output("com.instagram.android", "Knitstagram")))
+    validate_knit_branding.validate_original_certificate(node, mock_config["upstream-signatures"]["com.instagram.android"])
+    for pins in ([], ["0" * 64]):
+        try:
+            validate_knit_branding.validate_original_certificate(node, pins)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("Unpinned certificate accepted")
+    for cert_nodes in ([], node.children[:1] * 2):
+        try:
+            validate_knit_branding.validate_original_certificate(validate_knit_branding.Node("application", children=cert_nodes), mock_config["upstream-signatures"]["com.instagram.android"])
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("Missing or duplicate certificate accepted")
     output = io.StringIO()
     try:
         for target, (package, name) in kushion_patches.KNIT_TARGETS.items():
@@ -150,6 +175,7 @@ def main() -> None:
         fixture.unlink()
     finally:
         validate_knit_branding.run = original_run
+        validate_knit_branding.read_toml = original_read_toml
         if (ROOT / "tests/fixture.apk").exists():
             (ROOT / "tests/fixture.apk").unlink()
     assert all("Knit" in line for line in output.getvalue().splitlines())

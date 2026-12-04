@@ -2470,6 +2470,8 @@ merge_split_dir_unsigned() {
 	local selected=$1 output=$2 arch=${3:-universal}
 	local policy=${4:-${STOCK_SPLIT_POLICY:-preserve}} minimal="" aapt2=""
 	local merge_started merge_elapsed diagnostic_dir
+	# Primary patches may read original signer metadata. Merged bytes are
+	# unsigned derivatives, never evidence of a valid upstream signature.
 	case "$policy" in
 		preserve|minimal) ;;
 		*) epr "Unsupported stock split policy '$policy'"; return 1 ;;
@@ -2494,7 +2496,7 @@ merge_split_dir_unsigned() {
 		selected=$minimal
 	fi
 	merge_started=$(date +%s%N)
-	if ! OP=$(java -jar "$apkeditor_jar" merge -i "$selected" -o "$output" -clean-meta -f 2>&1); then
+	if ! OP=$(java -jar "$apkeditor_jar" merge -i "$selected" -o "$output" -f 2>&1); then
 		epr "APKEditor error: $OP"
 		[ -z "$minimal" ] || rm -rf "$minimal"
 		rm -f "$output" "${output}.standalone-selection.json"
@@ -3659,6 +3661,12 @@ has_upstream_signer_pin() {
 
 patch_apk() {
 	local stock_input=$1 patched_apk=$2 patcher_args=$3 cli_jar=$4 patches_jar=$5 required_patch=${6:-}
+	local keep_abis=${7:-arm64-v8a,armeabi-v7a,x86,x86_64,armeabi,mips,mips64}
+	# The builder owns ABI selection and the immutable Stock handoff.
+	if [[ "$patcher_args" =~ (^|[[:space:]])--(striplibs|save-original)(=|[[:space:]]|$) ]]; then
+		epr "ABI selection and original APK retention are builder-managed"
+		return 1
+	fi
 	local tmp_files result_file="" result_arg
 	tmp_files="$(pwd)/$(mktemp -d -p "$TEMP_DIR")"
 
@@ -3667,7 +3675,7 @@ patch_apk() {
 		"$cli_jar" "$stock_input" "$patched_apk" "$patches_jar" \
 		"$APK_PATCHER_KEYSTORE" "$APK_KEY_PASSWORD" "$APK_KEYSTORE_PASSWORD" \
 		"$APK_SIGNER_NAME" "$APK_KEY_ALIAS" "$tmp_files"
-	cmd+=" $patcher_args"
+	cmd+=" $patcher_args --save-original=OFF --striplibs=$keep_abis"
 	if [ -n "$required_patch" ]; then
 		# A compatible CLI can exit successfully after skipping a requested patch.
 		# Require affirmative application before accepting this mandatory feature.
@@ -3911,34 +3919,21 @@ verify_stock_security() {
 		"$output" >"${output}.tmp" && mv -f "${output}.tmp" "$output"
 }
 
-prepare_stock_apk_for_build() {
-	local stock_apk=$1 output=$2 build_mode=$3 arch=$4
-	cp -f "$stock_apk" "$output"
-	if [ "$build_mode" = module ]; then
-		zip -d "$output" "lib/*" >/dev/null 2>&1 || :
-		return 0
-	fi
-	case "$arch" in
-	arm64-v8a)
-		zip -d "$output" "lib/armeabi-v7a/*" "lib/x86_64/*" "lib/x86/*" >/dev/null 2>&1 || :
-		;;
-	arm-v7a)
-		zip -d "$output" "lib/arm64-v8a/*" "lib/x86_64/*" "lib/x86/*" >/dev/null 2>&1 || :
-		;;
-	x86)
-		zip -d "$output" "lib/arm64-v8a/*" "lib/x86_64/*" "lib/armeabi-v7a/*" >/dev/null 2>&1 || :
-		;;
-	x86_64)
-		zip -d "$output" "lib/arm64-v8a/*" "lib/armeabi-v7a/*" "lib/x86/*" >/dev/null 2>&1 || :
-		;;
-	universal)
-		: # Keep every ABI payload in the universal fallback.
-		;;
-	*)
-		epr "Unsupported build architecture '$arch'"
+# Patcher consumes the verified Stock metadata before excluding native
+# entries while rebuilding the APK. Never rewrite or duplicate Stock.
+validate_patched_abi() {
+	python3 "$CWD/scripts/patch_abi.py" validate --apk "$1" --mode "$2" --arch "$3" "${@:4}"
+}
+
+patch_primary_apk() {
+	local stock=$1 output=$2 mode=$3 arch=$4 patch_args=$5 cli=$6 patches=$7
+	local keep_abis
+	keep_abis=$(python3 "$CWD/scripts/patch_abi.py" keep-set --apk "$stock" --mode "$mode" --arch "$arch") || { rm -f "$output"; return 1; }
+	if ! patch_apk "$stock" "$output" "$patch_args" "$cli" "$patches" "" "$keep_abis" ||
+		! validate_patched_abi "$output" "$mode" "$arch" --stock "$stock"; then
+		rm -f "$output"
 		return 1
-		;;
-	esac
+	fi
 }
 
 build_app() {
@@ -4285,20 +4280,12 @@ build_app() {
 			fi
 		fi
 
-		local stock_apk_to_patch="${stock_apk}.stripped.apk"
-		if [ "${BUILD_PACKAGE_ONLY:-false}" != true ]; then
-			if ! prepare_stock_apk_for_build "$stock_apk" "$stock_apk_to_patch" "$build_mode" "$arch"; then
-				epr "Could not prepare stock APK for '$arch'"
-				return 0
-			fi
-		fi
-
 		local apk_output="${BUILD_DIR}/${app_name_l}-${patch_brand_f}-v${version_f}-${arch_f}.apk"
 		local patch_imported=false patch_import_rc=0 auxiliary_notice_sources="" imported_patches_version=""
 		if [ -n "${BUILD_PATCH_DIR:-}" ]; then
 			import_patch_result "$patched_apk" "$pkg_name" "$version" "$arch" "$build_mode" "${args[patches_src]}" || patch_import_rc=$?
 			if [ "$patch_import_rc" -ne 0 ]; then
-				rm -f "$stock_apk_to_patch" "$patched_apk"
+				rm -f "$patched_apk"
 				epr "Could not import prepared patch artifact for '${table}'"
 				return 0
 			fi
@@ -4307,12 +4294,16 @@ build_app() {
 			imported_patches_version=${IMPORTED_PATCHES_VERSION:-}
 			pr "Using prepared patch artifact for '${table}'"
 		elif [ "${NORB:-}" != true ] || { [ ! -f "$patched_apk" ] && [ ! -f "$apk_output" ]; }; then
-			if ! patch_apk "$stock_apk_to_patch" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
+			if [ "${BUILD_PACKAGE_ONLY:-false}" = true ]; then
+				epr "Package-only mode requires a prepared patch artifact"
+				return 1
+			fi
+			if ! patch_primary_apk "$stock_apk" "$patched_apk" "$build_mode" "$arch" \
+				"${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
 				epr "Building '${table}' failed!"
 				return 0
 			fi
 		fi
-		rm -f "$stock_apk_to_patch"
 		if [ "$patch_imported" = false ]; then
 			if [ "$build_mode" = apk ] && [ "$target" != KnitPhotos ] && [ -n "$auxiliary_package_name_patch" ]; then
 				auxiliary_notice_sources=${args[identity_patches_src]}
@@ -4337,6 +4328,13 @@ build_app() {
 				auxiliary_notice_sources+="${auxiliary_notice_sources:+
 }in-repo"
 			fi
+		fi
+		local abi_validation_args=()
+		[ "$patch_imported" = true ] || abi_validation_args=(--stock "$stock_apk")
+		if ! validate_patched_abi "$patched_apk" "$build_mode" "$arch" "${abi_validation_args[@]}"; then
+			rm -f "$patched_apk" "$apk_output"
+			epr "Discarding '${table}' because its patched ABI layout is invalid"
+			continue
 		fi
 		local expected_package="${args[package_identity]}"
 		[ "$build_mode" != module ] || expected_package=$pkg_name

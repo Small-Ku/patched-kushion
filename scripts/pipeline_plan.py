@@ -497,7 +497,7 @@ def patch_profile_hash(
 ) -> str:
     """Fingerprint the inputs that can change the patcher's output.
 
-    APK and module builds intentionally have different stock transforms and
+    APK and module builds intentionally have different rebuild ABI policies and
     patch identity/GmsCore policies today, so they do not alias unless those
     semantics genuinely converge in the future.
     """
@@ -510,7 +510,8 @@ def patch_profile_hash(
         "implementationHash": implementation_hash,
         "upstreamPackage": target_cfg.get("pkg-name", ""),
         "appName": target_cfg.get("app-name", ""),
-        "stockTransform": "strip-native-libraries" if mode == "module" else "select-target-native-libraries",
+        "primaryInput": "preserve-original-signing-metadata",
+        "primaryRebuildAbiPolicy": "strip-native-libraries" if mode == "module" else "select-target-native-libraries",
         "packageIdentityPolicy": "stable-patched-package" if mode == "apk" else "upstream-package",
         "gmsCorePolicy": "enable-if-supported" if mode == "apk" else "disable-if-supported",
         "packageName": package_name if mode == "apk" else "",
@@ -577,7 +578,7 @@ def main() -> None:
         "build.sh", "utils.sh", "pixi.lock", "pixi.toml",
         ".github/actions/setup-toolchain/action.yml",
         "scripts/stock_bundle.py", "scripts/stock_fingerprint.py",
-        "scripts/stock_cache.py", "scripts/cache_handoff.py",
+        "scripts/stock_cache.py", "scripts/cache_handoff.py", "scripts/patch_abi.py",
         "scripts/kushion_patches.py", "scripts/prepare_knit_artwork.py",
         "scripts/knit_artwork.py", "scripts/validate_knit_branding.py", "scripts/app_catalog.py",
         "scripts/validate_photos_identity.py", "scripts/ensure-android-build-tools.sh",

@@ -20,14 +20,18 @@ printf 'fixture-mpp' > "$tmp/kushion-patches.mpp"
     APK_PATCHER_KEYSTORE=fixture APK_KEY_PASSWORD=fixture APK_KEYSTORE_PASSWORD=fixture
     APK_SIGNER_NAME=fixture APK_KEY_ALIAS=fixture
     java() {
-        local out="" result=""
+        local out="" result="" keep="" save=""
         while [ "$#" -gt 0 ]; do
             case "$1" in
                 -o) out=$2; shift ;;
                 --result-file) result=$2; shift ;;
+                --striplibs=*) keep=${1#*=} ;;
+                --save-original=*) save=${1#*=} ;;
             esac
             shift
         done
+        [ "$save" = OFF ] || return 1
+        [ "$keep" = "${EXPECTED_KEEP:-arm64-v8a,armeabi-v7a,x86,x86_64,armeabi,mips,mips64}" ] || return 1
         printf 'fixture APK' > "$out"
         printf '%s' "$REPORT" > "$result"
     }
@@ -41,6 +45,11 @@ printf 'fixture-mpp' > "$tmp/kushion-patches.mpp"
     REPORT='{"success":true,"appliedPatches":["KnitPhotos account-scoped backup folders"],"failedPatches":[]}'
     patch_apk input "$tmp/applied.apk" '' cli mpp "$required"
     [ -s "$tmp/applied.apk" ]
+    EXPECTED_KEEP=mips64 patch_apk input "$tmp/module.apk" '' cli mpp "$required" mips64
+    [ -s "$tmp/module.apk" ]
+    ! patch_apk input "$tmp/overridden.apk" '--striplibs=x86' cli mpp "$required"
+    ! patch_apk input "$tmp/overridden.apk" '--save-original=MOVE' cli mpp "$required"
+    [ ! -e "$tmp/overridden.apk" ]
 )
 patch_apk() { printf '%s\n' "$3" > "$tmp/options"; printf '%s\n' "${6:-}" > "$tmp/required"; }
 apply_kushion_patches input output KnitPhotos de.kwoo.shion.photos cli "$tmp/kushion-patches.mpp" apk

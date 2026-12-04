@@ -47,12 +47,13 @@ python3() {
   esac
 }
 java() {
-  local selected_dir='' output=''
+  local selected_dir='' output='' clean=false
   printf merge >> "$tmp/merges"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       -i) selected_dir=$2; shift ;;
       -o) output=$2; shift ;;
+      -clean-meta) clean=true ;;
     esac
     shift
   done
@@ -63,6 +64,7 @@ java() {
     [ -f "$selected_dir/abi.apk" ]
     [ ! -f "$selected_dir/locale.apk" ]
   fi
+  [ "$clean" = false ] || return 1
   printf merged > "$output"
 }
 merge_split_dir_unsigned "$tmp/signed" "$tmp/concrete.apk" arm64-v8a minimal
@@ -80,4 +82,9 @@ expect_failure 'discard a merged APK that still requires splits' \
   merge_split_dir_unsigned "$tmp/signed" "$tmp/invalid.apk" arm64-v8a minimal
 [ ! -f "$tmp/invalid.apk" ]
 [ "$(cat "$tmp/merges")" = mergemergemerge ]
+reject_verification=false
+for target in KnitTube KnitMusic KnitPhotos Knitstagram Knittenger; do
+  BUILD_TARGET=$target merge_split_dir_unsigned "$tmp/signed" "$tmp/$target.apk" arm64-v8a preserve
+  [ -s "$tmp/$target.apk" ]
+done
 echo 'minimal composition, universal fallback and fail-closed boundary test passed'
