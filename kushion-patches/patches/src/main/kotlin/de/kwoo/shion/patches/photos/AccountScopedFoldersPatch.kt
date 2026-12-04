@@ -2,13 +2,17 @@ package de.kwoo.shion.patches.photos
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
 private const val PREF_FILE = "photos.backup.backup_prefs"
 private const val BRIDGE = "Lde/kwoo/shion/extension/photos/AccountScopedFolders;"
@@ -44,6 +48,8 @@ val accountScopedFoldersPatch = bytecodePatch(
     extendWith("extensions/photos-account-backup.mpe")
 
     execute {
+        val stateType = SelectedAccountStateFingerprint.method.definingClass
+        val bindings = resolvePhotosNativeBindings(stateType)
         val storeClass = classDefBy(BackupPrefsStoreFingerprint.method.definingClass)
         val store = mutableClassDefBy(storeClass)
         val candidates = store.methods.filter { method ->
@@ -66,11 +72,11 @@ val accountScopedFoldersPatch = bytecodePatch(
         val write = candidates.single()
         val preferencesType = write.parameterTypes[1].toString()
         val prefsDef = classDefBy(preferencesType)
-        require(prefsDef.fields.any { it.name == "b" && it.type == "I" }) {
+        require(prefsDef.fields.any { it.name == bindings["prefsAccount"] && it.type == "I" }) {
             "Backup account ID field changed"
         }
         require(prefsDef.fields.any {
-            it.name == "t" && it.type == "Lcom/google/common/collect/ImmutableSet;"
+            it.name == bindings["prefsFolders"] && it.type == "Lcom/google/common/collect/ImmutableSet;"
         }) { "Backup folder set field changed" }
         // The Android bridge uses reflection against this exact obfuscated
         // preference shape. Fail at patch time if even one member differs.
@@ -223,60 +229,88 @@ val accountScopedFoldersPatch = bytecodePatch(
         // The viewed login account and the backup account use separate state.
         // Follow the Photos account-change notification using the native
         // BackupSettingsManager / BackupSettingsEditor implementation.
-        val selectionState = mutableClassDefBy(
-            SelectedAccountStateFingerprint.method.definingClass
-        )
-        require(selectionState.fields.any { it.name == "a" && it.type == "I" } &&
-            selectionState.fields.any { it.name == "d" && it.type == "I" } &&
-            selectionState.fields.any { it.name == "e" && it.type == "Lcchf;" }) {
+        val selectionState = mutableClassDefBy(stateType)
+        fun hasField(owner: String, name: String, type: String): Boolean =
+            classDefBy(owner).fields.any { it.name == name && it.type == type }
+        fun hasMethod(owner: String, name: String, parameters: List<String>, returnType: String,
+                      static: Boolean = false): Boolean =
+            classDefBy(owner).methods.any { method ->
+                method.name == name && method.returnType == returnType &&
+                    method.parameterTypes.map(CharSequence::toString) == parameters &&
+                    (method.accessFlags and 8 != 0) == static && method.accessFlags and 1 != 0
+            }
+        fun type(role: String) = bindings.type(role)
+        fun field(owner: String, role: String, valueType: String) =
+            hasField(type(owner), bindings[role], valueType)
+        fun method(owner: String, role: String, parameters: List<String>, result: String,
+                   static: Boolean = false) =
+            hasMethod(type(owner), bindings[role], parameters, result, static)
+        fun constructor(owner: String, parameters: List<String>) =
+            hasMethod(type(owner), "<init>", parameters, "V")
+
+        require(field("state", "selectedAccount", "I") &&
+            field("state", "previousAccount", "I") &&
+            field("state", "stateCallback", type("callback")) &&
+            field("callback", "callbackOwner", "Ljava/lang/Object;") &&
+            field("handler", "handlerContext", "Landroid/content/Context;") &&
+            field("handler", "handlerObservers", "Ljava/util/List;") &&
+            field("handler", "handlerLoginService", type("loginService")) &&
+            field("observer", "pendingAccount", "Ljava/lang/String;") &&
+            type("notifyInterface") in classDefBy(type("observer")).interfaces) {
             "Photos selected account state changed"
         }
         val notifyChange = selectionState.methods.singleOrNull { method ->
-            method.name == "d" && method.parameterTypes.isEmpty() &&
+            method.name == bindings["notify"] && method.parameterTypes.isEmpty() &&
                 method.returnType == "V" &&
                 method.implementation?.instructions?.any { instruction ->
                     ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.let {
-                        it.definingClass == "Lcael;" && it.name == "b"
+                        it.definingClass == type("notifyInterface") && it.name == bindings["notifyCallback"] &&
+                            it.parameterTypes.map(CharSequence::toString) ==
+                            listOf("Z", type("accountModel"), type("accountModel"), "I", "I") &&
+                            it.returnType == "V"
                     } == true
                 } == true
         } ?: error("Photos selected account notification changed")
-        // The Java bridge must resolve the native DEX classes by exact
-        // descriptors. JADX uses a synthetic "defpackage" label for these
-        // default-package classes, which is not part of their runtime names.
-        fun hasMethod(owner: String, name: String, parameters: List<String>, returnType: String): Boolean {
-            return classDefBy(owner).methods.any { method ->
-                method.name == name && method.returnType == returnType &&
-                    method.parameterTypes.map(CharSequence::toString) == parameters
-            }
-        }
-        require(classDefBy("Lalfv;").fields.any {
-            it.name == "d" && it.type == "Landroid/content/Context;"
-        } && classDefBy("Lalfv;").fields.any {
-            it.name == "a" && it.type == "Ljava/util/List;"
-        }) { "Photos account handler contract changed" }
-        require(classDefBy("Luks;").fields.any {
-            it.name == "l" && it.type == "Ljava/lang/String;"
-        }) { "Photos native backup selection pending state changed" }
-        require(classDefBy("Lcchf;").fields.any { it.name == "a" }) {
-            "Photos account notification owner moved"
-        }
-        require(hasMethod("Lcaet;", "n", listOf("I"), "Z") &&
-            hasMethod("Luat;", "h", emptyList(), "Z") &&
-            hasMethod("Lcbyf;", "e",
-                listOf("Landroid/content/Context;", "Ljava/lang/Class;"),
-                "Ljava/lang/Object;") &&
-            hasMethod("Lunr;", "d", listOf("Ljava/util/Set;"), "V") &&
-            hasMethod("Lunq;", "j", listOf("Lunr;", "Luol;"), "Lunv;") &&
-            hasMethod("Ltoi;", "i", emptyList(), "Ltoh;") &&
-            hasMethod("Lshx;", "c", listOf("Landroid/content/Context;"), "Lchxn;")) {
+
+        require(method("loginService", "loggedIn", listOf("I"), "Z") &&
+            method("flags", "useManager", emptyList(), "Z") &&
+            method("binder", "bindService", listOf("Landroid/content/Context;", "Ljava/lang/Class;"),
+                "Ljava/lang/Object;", static = true) &&
+            constructor("reason", listOf("J", "Ljava/lang/String;", "Ljava/lang/String;")) &&
+            constructor("toggle", listOf(type("source"), "Ljava/lang/String;", "I")) &&
+            classDefBy(type("source")).superclass == "Ljava/lang/Enum;" &&
+            constructor("mutation", emptyList()) &&
+            method("mutation", "disableMutation", listOf(type("toggle")), "V") &&
+            method("mutation", "enableMutation",
+                listOf(type("mutation"), "I", type("toggle"), type("policy"), type("settings"), "I"),
+                "V", static = true) &&
+            method("mutation", "setFolders", listOf("Ljava/util/Set;"), "V") &&
+            method("manager", "commitManager", listOf(type("mutation"), type("logging")), type("result")) &&
+            type("result") in classDefBy(type("success")).interfaces &&
+            method("auditFactory", "createUiContext", listOf("Landroid/content/Context;"),
+                type("uiContext"), static = true) &&
+            constructor("audit", listOf(type("uiContext"), type("auditToken"))) &&
+            constructor("logging", listOf(type("reason"), "I", type("audit"))) &&
+            method("legacy", "createEditor", emptyList(), type("editor")) &&
+            method("editor", "disableEditor", listOf(type("toggle")), "V") &&
+            method("editor", "enableEditor", listOf("I", type("toggle")), "V") &&
+            method("editor", "commitEditor", listOf(type("reason")), "Z")) {
             "Photos native account backup editor contract changed"
         }
-        for (type in listOf("Ltou;", "Ltow;", "Lupd;", "Luoi;", "Luol;",
-                "Lunr;", "Lunu;", "Ltpg;", "Luog;", "Lchvt;", "Lchxn;")) {
-            require(classDefBy(type).type == type) {
-                "Photos native backup editor type missing: $type"
-            }
+        // Embed the same checked contract in the extension before its runtime
+        // reflection can run. The unbound extension has no default/fallback.
+        val bindingClass = mutableClassDefBy("Lde/kwoo/shion/extension/photos/NativeBindings;")
+        val bindingMethod = bindingClass.methods.single { it.name == "encodedContract" &&
+            it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;" }
+        val placeholder = bindingMethod.implementation!!.instructions.withIndex().single { (_, instruction) ->
+            instruction.opcode in setOf(Opcode.CONST_STRING, Opcode.CONST_STRING_JUMBO) &&
+                ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string ==
+                    "__KUSHION_PHOTOS_NATIVE_BINDINGS__"
         }
+        bindingMethod.replaceInstruction(placeholder.index, BuilderInstruction31c(
+            Opcode.CONST_STRING_JUMBO, (placeholder.value as OneRegisterInstruction).registerA,
+            ImmutableStringReference(bindings.encode()),
+        ))
         val accountBridge = "Lde/kwoo/shion/extension/photos/BackupAccountFollower;"
         notifyChange.addInstructions(
             0,

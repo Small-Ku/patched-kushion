@@ -26,14 +26,14 @@ public final class BackupAccountFollower {
         final int selected;
         final int previous;
         try {
-            final Object callback = field(state, "e");
+            final Object callback = field(state, NativeBindings.get("stateCallback"));
             if (callback == null) return;
-            final Object accountHandler = field(callback, "a");
+            final Object accountHandler = field(callback, NativeBindings.get("callbackOwner"));
             if (accountHandler == null) return;
             if (isNativeBackupSelectionPending(accountHandler)) return;
-            context = (Context) field(accountHandler, "d");
-            selected = intField(state, "a");
-            previous = intField(state, "d");
+            context = (Context) field(accountHandler, NativeBindings.get("handlerContext"));
+            selected = intField(state, NativeBindings.get("selectedAccount"));
+            previous = intField(state, NativeBindings.get("previousAccount"));
         } catch (ReflectiveOperationException | ClassCastException error) {
             Log.e(TAG, "Could not inspect Photos' selected account", error);
             return;
@@ -90,11 +90,11 @@ public final class BackupAccountFollower {
     // account or that UI transaction would observe an "already enabled" state.
     private static boolean isNativeBackupSelectionPending(Object handler)
             throws ReflectiveOperationException {
-        Object observers = field(handler, "a");
+        Object observers = field(handler, NativeBindings.get("handlerObservers"));
         if (!(observers instanceof List<?>)) return false;
         for (Object observer : (List<?>) observers) {
-            if (observer != null && observer.getClass().getName().equals("uks")
-                    && field(observer, "l") != null) {
+            if (observer != null && observer.getClass().getName().equals(NativeBindings.get("observer"))
+                    && field(observer, NativeBindings.get("pendingAccount")) != null) {
                 return true;
             }
         }
@@ -102,7 +102,7 @@ public final class BackupAccountFollower {
     }
     private static boolean isLoggedIn(Context context, int accountId)
             throws ReflectiveOperationException {
-        return (boolean) call(service(context, "caet"), "n",
+        return (boolean) call(service(context, "loginService"), NativeBindings.get("loggedIn"),
                 new Class<?>[]{int.class}, accountId);
     }
 
@@ -110,27 +110,27 @@ public final class BackupAccountFollower {
             throws ReflectiveOperationException {
         // Use native BackupSettingsEditor / BackupSettingsManager, not direct
         // SharedPreferences writes. Matches the backup settings UI's dispatch.
-        final Class<?> reasonType = type("upd");
+        final Class<?> reasonType = type("reason");
         final Object reason = construct(reasonType,
             new Class<?>[]{long.class, String.class, String.class},System.currentTimeMillis(),
                     "KnitPhotos", "Follow selected Google Photos account");
-        final Class<?> sourceType = type("tow");
+        final Class<?> sourceType = type("source");
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Object source = Enum.valueOf((Class<? extends Enum>) sourceType,
                 "SOURCE_PHOTOS");
-        final Class<?> toggleType = type("tou");
+        final Class<?> toggleType = type("toggle");
         final Object toggle = construct(toggleType,
             new Class<?>[]{sourceType, String.class, int.class},source, null, 2);
 
-        if ((boolean) call(service(context, "uat"), "h", new Class<?>[0])) {
-            final Class<?> mutationType = type("unr");
+        if ((boolean) call(service(context, "flags"), NativeBindings.get("useManager"), new Class<?>[0])) {
+            final Class<?> mutationType = type("mutation");
             final Object mutation = construct(mutationType, new Class<?>[0]);
             if (accountId == -1) {
-                call(mutation, "a", new Class<?>[]{toggleType}, toggle);
+                call(mutation, NativeBindings.get("disableMutation"), new Class<?>[]{toggleType}, toggle);
             } else {
-                callStatic(mutationType, "e", new Class<?>[]{
-                    mutationType, int.class, toggleType, type("tpg"),
-                    type("uog"), int.class
+                callStatic(mutationType, NativeBindings.get("enableMutation"), new Class<?>[]{
+                    mutationType, int.class, toggleType, type("policy"),
+                    type("settings"), int.class
                 }, mutation, accountId, toggle, null, null, 8);
             }
 
@@ -140,29 +140,29 @@ public final class BackupAccountFollower {
             // an interval where the new destination sees the old selection.
             final Set<String> desiredFolders =
                 AccountScopedFolders.foldersForAccount(context, accountId);
-            call(mutation, "d", new Class<?>[]{Set.class}, desiredFolders);
+            call(mutation, NativeBindings.get("setFolders"), new Class<?>[]{Set.class}, desiredFolders);
             // Supply native audit context, like the backup settings screen.
-            final Object uiContext = callStatic(type("shx"), "c",
+            final Object uiContext = callStatic(type("auditFactory"), NativeBindings.get("createUiContext"),
                     new Class<?>[]{Context.class}, context);
-            final Class<?> auditType = type("uoi");
+            final Class<?> auditType = type("audit");
             final Object audit = construct(auditType,
-                new Class<?>[]{type("chxn"), type("chvt")},uiContext, null);
-            final Object logging = construct(type("uol"),
+                new Class<?>[]{type("uiContext"), type("auditToken")},uiContext, null);
+            final Object logging = construct(type("logging"),
                 new Class<?>[]{reasonType, int.class, auditType},reason, 1, audit);
-            final Object result = call(service(context, "unq"), "j",
-                    new Class<?>[]{mutationType, type("uol")}, mutation, logging);
-            return type("unu").isInstance(result);
+            final Object result = call(service(context, "manager"), NativeBindings.get("commitManager"),
+                    new Class<?>[]{mutationType, type("logging")}, mutation, logging);
+            return type("success").isInstance(result);
         }
 
-        final Object editor = call(service(context, "toi"), "i",
+        final Object editor = call(service(context, "legacy"), NativeBindings.get("createEditor"),
                 new Class<?>[0]);
         if (accountId == -1) {
-            call(editor, "k", new Class<?>[]{toggleType}, toggle);
+            call(editor, NativeBindings.get("disableEditor"), new Class<?>[]{toggleType}, toggle);
         } else {
-            call(editor, "l", new Class<?>[]{int.class, toggleType},
+            call(editor, NativeBindings.get("enableEditor"), new Class<?>[]{int.class, toggleType},
                     accountId, toggle);
         }
-        return (boolean) call(editor, "a", new Class<?>[]{reasonType}, reason);
+        return (boolean) call(editor, NativeBindings.get("commitEditor"), new Class<?>[]{reasonType}, reason);
     }
 
     private static Object construct(Class<?> owner, Class<?>[] parameters,
@@ -177,12 +177,12 @@ public final class BackupAccountFollower {
         }
     }
     private static Class<?> type(String name) throws ClassNotFoundException {
-        return Class.forName(name);
+        return Class.forName(NativeBindings.get(name));
     }
 
     private static Object service(Context context, String name)
             throws ReflectiveOperationException {
-        return callStatic(type("cbyf"), "e",
+        return callStatic(type("binder"), NativeBindings.get("bindService"),
                 new Class<?>[]{Context.class, Class.class}, context, type(name));
     }
 

@@ -7,7 +7,12 @@ trap 'rm -rf "$tmp"' EXIT
 base=tests/fixtures/photos-account-backup
 src=kushion-patches/extensions/photos-account-backup/src/main/java/de/kwoo/shion/extension/photos/BackupAccountFollower.java
 folders_src=kushion-patches/extensions/photos-account-backup/src/main/java/de/kwoo/shion/extension/photos/AccountScopedFolders.java
-javac -d "$tmp" \
-  "$base"/android/content/*.java "$base"/android/util/*.java "$base"/android/widget/*.java \
-  "$base"/NativeBackupFakes.java "$base"/BackupAccountFollowerTest.java "$src" "$folders_src"
-java -cp "$tmp" BackupAccountFollowerTest
+for profile in 7.99 8.3; do
+  generated="$tmp/$profile"
+  python3 "$base/generate-binding-fixture.py" "$profile" "$generated"
+  javac -d "$generated" \
+    "$base"/android/content/*.java "$base"/android/util/*.java "$base"/android/widget/*.java \
+    "$generated/NativeBackupFakes.java" "$generated/BackupAccountFollowerTest.java" \
+    "$generated/NativeBindings.java" "$src" "$folders_src"
+  java -cp "$generated" BackupAccountFollowerTest
+done

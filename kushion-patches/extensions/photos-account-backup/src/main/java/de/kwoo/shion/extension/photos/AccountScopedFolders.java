@@ -152,7 +152,7 @@ public final class AccountScopedFolders {
     }
 
     private static int accountId(Object value) throws ReflectiveOperationException {
-        final Field field = value.getClass().getDeclaredField("b");
+        final Field field = value.getClass().getDeclaredField(NativeBindings.get("prefsAccount"));
         if (field.getType() != int.class) {
             throw new IllegalStateException("Unexpected account field type");
         }
@@ -162,7 +162,7 @@ public final class AccountScopedFolders {
 
     @SuppressWarnings("unchecked")
     private static Set<String> bucketsOf(Object value) throws ReflectiveOperationException {
-        final Field field = value.getClass().getDeclaredField("t");
+        final Field field = value.getClass().getDeclaredField(NativeBindings.get("prefsFolders"));
         field.setAccessible(true);
         final Object buckets = field.get(value);
         if (!(buckets instanceof Set)) {

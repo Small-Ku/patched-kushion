@@ -6,5 +6,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fixtures=tests/fixtures/photos-account-backup
 src=kushion-patches/extensions/photos-account-backup/src/main/java/de/kwoo/shion/extension/photos/AccountScopedFolders.java
-javac -d "$tmp" "$fixtures"/android/content/*.java "$fixtures"/android/util/*.java "$src" "$fixtures"/PhotosAccountBackupBridgeTest.java
-java -cp "$tmp" PhotosAccountBackupBridgeTest
+for profile in 7.99 8.3; do
+  generated="$tmp/$profile"
+  python3 "$fixtures/generate-binding-fixture.py" "$profile" "$generated"
+  javac -d "$generated" "$fixtures"/android/content/*.java "$fixtures"/android/util/*.java \
+    "$src" "$generated/NativeBindings.java" "$fixtures"/PhotosAccountBackupBridgeTest.java
+  java -cp "$generated" PhotosAccountBackupBridgeTest
+done
