@@ -90,6 +90,10 @@ def score(row: dict[str, Any], requested_arch: str) -> tuple[int, int, str] | No
             return None
     else:
         wanted = ARCH_ALIASES.get(requested_arch, requested_arch).lower()
+        # An explicitly multi-ABI standalone APK cannot supply a concrete
+        # build branch. Keep ambiguous metadata eligible for byte validation.
+        if kind == "apk" and len(code_set & set(ARCH_ALIASES.values())) >= 2:
+            return None
         if wanted in code_set:
             arch_score = 1200 if len(code_set) == 1 else 1100 - len(code_set)
         elif code_set & UNIVERSAL_MARKERS or not codes:

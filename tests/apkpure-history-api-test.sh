@@ -45,6 +45,35 @@ if python3 scripts/apkpure_inventory.py select --json "$tmp/history.json" --vers
   exit 1
 fi
 
+# Explicit multi-ABI standalone metadata is incompatible with concrete branches;
+# a bundle with the same ABI coverage remains usable. Ambiguous labels still
+# reach downstream byte validation, and universal retains the standalone row.
+python3 - <<'PY'
+import sys
+sys.path.insert(0, 'scripts')
+from apkpure_inventory import select
+
+
+def row(kind, codes, url):
+    return {"version_name": "1.0", "native_code": codes,
+            "asset": {"type": kind, "url": url}}
+
+
+codes = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+fat = row("APK", codes, "https://example.invalid/fat.apk")
+bundle = row("XAPK", codes, "https://example.invalid/splits.xapk")
+for arch in ("arm64-v8a", "arm-v7a", "x86", "x86_64"):
+    assert select({"version_list": [fat]}, "1.0", arch) is None
+    assert select({"version_list": [fat, bundle]}, "1.0", arch)["url"] == bundle["asset"]["url"]
+    for hint in ([], ["universal"], ["unlimited"], ["noarch"]):
+        unknown = row("APK", hint, "https://example.invalid/unknown.apk")
+        assert select({"version_list": [unknown]}, "1.0", arch) is not None
+assert select({"version_list": [fat]}, "1.0", "universal")["url"] == fat["asset"]["url"]
+for code, arch in zip(codes, ("arm64-v8a", "arm-v7a", "x86", "x86_64")):
+    single = row("APK", [code], "https://example.invalid/single.apk")
+    assert select({"version_list": [fat, single]}, "1.0", arch)["url"] == single["asset"]["url"]
+PY
+
 python3 - "$tmp/arm64.apk" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w') as z:
