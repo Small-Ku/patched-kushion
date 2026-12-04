@@ -101,7 +101,7 @@ assert microg_re["release"]["certificates"] == [
 fdroid = config["fdroid"]
 assert fdroid["max-repo-asset-size"] == 104857600
 assert fdroid["include-built-releases"] is True
-assert fdroid["built-release-limit"] == 10
+assert fdroid["version-limit"] == 3
 
 assert pixi["workspace"]["name"] == "patched-kushion"
 assert pixi["workspace"]["channels"] == ["https://prefix.dev/github-releases", "conda-forge"]
@@ -166,8 +166,9 @@ assert "contents/fdroid/provenance.json?ref=fdroid" in pipeline_workflow
 assert pipeline_workflow.count("git fetch --no-tags --depth=1 origin update") == 1
 assert 'git worktree add --detach "$worktree" FETCH_HEAD' in pipeline_workflow
 assert "fetch-depth: 1" in fdroid_workflow
-assert fdroid_workflow.count("git fetch --no-tags --depth=1 origin fdroid") == 1
-assert 'git worktree add --detach "$site" FETCH_HEAD' in fdroid_workflow
+assert fdroid_workflow.count("git fetch --no-tags --depth=1 origin refs/heads/fdroid") == 1
+assert 'git worktree add --detach "$site" "$previous"' in fdroid_workflow
+assert 'bash scripts/publish-fdroid-snapshot.sh "$site" "${{ steps.branch.outputs.previous }}"' in fdroid_workflow
 assert "submodules: true" not in build_workflow
 assert "submodules: true" not in build_arch_workflow
 assert "uses: ./.github/workflows/build.yml" in pipeline_workflow

@@ -70,15 +70,21 @@ jobs:
         run: |
           set -euo pipefail
           site="$RUNNER_TEMP/fdroid-site"
-          if git ls-remote --exit-code --heads origin fdroid >/dev/null 2>&1; then
-            git fetch --no-tags --depth=1 origin fdroid
-            git worktree add --detach "$site" FETCH_HEAD
-            git -C "$site" switch -C fdroid
+          previous=""
+          if git ls-remote --exit-code --heads origin refs/heads/fdroid >/dev/null; then
+            git fetch --no-tags --depth=1 origin refs/heads/fdroid
+            previous=$(git rev-parse FETCH_HEAD)
+            git worktree add --detach "$site" "$previous"
           else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo >&2 "Failed to discover the F-Droid publication branch"
+              exit "$status"
+            fi
             git worktree add --detach "$site" HEAD
             git -C "$site" switch --orphan fdroid
-            git -C "$site" rm -rf . || true
           fi
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           mkdir -p "$site/fdroid/repo"
           echo "site=$site" >> "$GITHUB_OUTPUT"
 
@@ -226,13 +232,7 @@ jobs:
 
           git -C "$site" config user.name "github-actions[bot]"
           git -C "$site" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C "$site" add --all
-          if git -C "$site" diff --cached --quiet; then
-            echo "F-Droid repository is already current"
-            exit 0
-          fi
-          git -C "$site" commit -m "Update F-Droid repository"
-          git -C "$site" push origin HEAD:fdroid
+          bash scripts/publish-fdroid-snapshot.sh "$site" "${{ steps.branch.outputs.previous }}"
 
       - name: Upload F-Droid Publication Summary
         if: always()

@@ -18,7 +18,7 @@ cat > "$tmp/releases-self.json" <<'JSON'
     "draft": false,
     "prerelease": false,
     "assets": [
-      {"id": 103, "name": "self-v3.apk", "browser_download_url": "https://example/self-v3.apk"},
+      {"id": 103, "name": "self-morphe-v3-universal.apk", "browser_download_url": "https://example/self-morphe-v3-universal.apk"},
       {"id": 104, "name": "retired-v3.apk", "browser_download_url": "https://example/retired-v3.apk"}
     ]
   },
@@ -29,7 +29,7 @@ cat > "$tmp/releases-self.json" <<'JSON'
     "draft": false,
     "prerelease": false,
     "assets": [
-      {"id": 102, "name": "self-v2.apk", "browser_download_url": "https://example/self-v2.apk"}
+      {"id": 102, "name": "self-morphe-v2-universal.apk", "browser_download_url": "https://example/self-morphe-v2-universal.apk"}
     ]
   },
   {
@@ -39,7 +39,7 @@ cat > "$tmp/releases-self.json" <<'JSON'
     "draft": false,
     "prerelease": false,
     "assets": [
-      {"id": 101, "name": "self-v1.apk", "browser_download_url": "https://example/self-v1.apk"}
+      {"id": 101, "name": "self-morphe-v1-universal.apk", "browser_download_url": "https://example/self-morphe-v1-universal.apk"}
     ]
   }
 ]
@@ -136,7 +136,7 @@ cat > "$tmp/sources.toml" <<'TOML'
 config-version = 1
 [fdroid]
 include-built-releases = true
-built-release-limit = 2
+version-limit = 2
 
 [apps.self]
 package-name = "com.example.self"
@@ -151,7 +151,7 @@ package-name = "org.example.external"
 repository = "upstream/app"
 asset-patterns = ["external-*.apk"]
 asset-exclude-patterns = ["*-legacy-*"]
-release-limit = 1
+version-limit = 1
 certificates = ["BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"]
 
 [apps.external.release.asset-native-codes]
@@ -208,7 +208,7 @@ cat > "$tmp/self-only.toml" <<'TOML'
 config-version = 1
 [fdroid]
 include-built-releases = true
-built-release-limit = 2
+version-limit = 2
 
 [apps.self]
 package-name = "com.example.self"
@@ -221,7 +221,7 @@ TOML
 # They remain syncable even when the Releases list endpoint has not caught up yet.
 cat > "$tmp/publication.json" <<'JSON'
 {"schemaVersion":1,"repository":"example/patched-kushion","releaseTag":"4","assets":[
-  {"target":"self","version":"4","arch":"universal","mode":"apk","assetId":105,"assetName":"self-v4.apk","size":96},
+  {"target":"self","version":"4","arch":"universal","mode":"apk","assetId":105,"assetName":"self-morphe-v4-universal.apk","size":96},
   {"target":"self","version":"4","arch":"universal","mode":"apk","assetId":106,"assetName":"self-v4-large.apk","size":120,"fdroidEligibility":false,"fdroidDecision":"excluded-oversize","fdroidDecisionReason":"final APK size 120 bytes exceeds max-repo-asset-size=100","fdroidMaxRepoAssetSize":100,"apkComposition":{"categories":{"dex":{"compressedBytes":120}}}}
 ]}
 JSON
@@ -307,11 +307,9 @@ python3 - "$tmp/self-conflict-provenance.json" <<'PY_CHECK'
 import json, sys
 manifest = json.load(open(sys.argv[1], encoding="utf-8"))
 rows = [row for row in manifest["packages"] if row["source"] == "patched-kushion"]
-assert len(rows) == 1, rows
-assert rows[0]["assetId"] == 103, rows
-assert rows[0]["versionCode"] == "3", rows
+assert {row["assetId"] for row in rows} == {101, 103}, rows
 PY_CHECK
-test "$(find "$tmp/self-conflict-repo" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
+test "$(find "$tmp/self-conflict-repo" -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 2
 
 # An unchanged release listing must reuse APKs from the existing fdroid branch.
 # Release metadata is still queried, but binary download endpoints must not run.

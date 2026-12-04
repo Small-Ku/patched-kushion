@@ -34,13 +34,31 @@ package-name = "io.nekohasekai.sfa"
 [apps.sing-box.release]
 repository = "SagerNet/sing-box"
 asset-patterns = ["SFA-*.apk"]
-release-limit = 5
+version-limit = 3
 include-prereleases = true
 certificates = ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]
 TOML
 cat > "$tmp/provenance.json" <<'JSON'
 {"schemaVersion":3,"packages":[{"source":"sing-box","repository":"SagerNet/sing-box","assetId":101}]}
 JSON
+
+PATH="$tmp/bin:$PATH" python3 - "$root" "$tmp/sources.toml" "$tmp/provenance.json" <<'PY_DIGEST'
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import fdroid_sources as f
+config = f.load_config(Path(sys.argv[2]))
+path = Path(sys.argv[3])
+manifest = json.loads(path.read_text())
+limit = config.get("max-repo-asset-size")
+manifest["selectionDigests"] = {
+    source["name"]: f.selection_digest(source, f.matching_assets(source, max_repo_asset_size=limit), limit)
+    for source in config["source"]
+}
+path.write_text(json.dumps(manifest))
+PY_DIGEST
+
 PATH="$tmp/bin:$PATH" \
   python3 "$root/scripts/fdroid_sources.py" check --config "$tmp/sources.toml" --provenance "$tmp/provenance.json" \
   >"$tmp/out" 2>"$tmp/err"

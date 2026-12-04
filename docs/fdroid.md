@@ -29,7 +29,6 @@ package-name = "org.example.app"
 [apps.example.release]
 repository = "OWNER/REPOSITORY"
 asset-patterns = ["example-*.apk"]
-release-limit = 5
 include-prereleases = false
 certificates = ["A1B2C3D4..."]
 ```
@@ -43,7 +42,7 @@ There is no separate F-Droid source catalog.
 [fdroid]
 max-repo-asset-size = 104857600
 include-built-releases = true
-built-release-limit = 10
+version-limit = 3
 ```
 
 When `include-built-releases` is true, F-Droid also imports patched APKs from this repository's own Releases.
@@ -66,7 +65,7 @@ Use `--pattern` to narrow the accepted assets:
   --name example-app \
   --pattern '*-arm64-v8a.apk' \
   --pattern '*-universal.apk' \
-  --release-limit 5
+  --version-limit 3
 ```
 
 One app entry represents one Android package.
@@ -135,7 +134,13 @@ Immediately after `Release`, the update pipeline first checks the publication ha
 
 The release summary marks each APK as `eligible` or `excluded-oversize`. For oversized final APKs it reports compressed and uncompressed ZIP entry bytes for native libraries, DEX, assets, `res/`, `resources.arsc`, `META-INF`, and other entries, plus native library bytes by ABI. Container bytes outside ZIP entries are reported separately because alignment padding and the APK signing block are not ZIP entries. This is descriptive evidence only: no content is removed, and the configured size guard is not bypassed. An oversized-only handoff still triggers an F-Droid provenance update when built releases are enabled, without importing the APK. The same decision and composition are retained under `publicationDiagnostics` in `fdroid/provenance.json`.
 
-The normal check then compares selected immutable GitHub asset IDs with `fdroid/provenance.json`. This second path catches external releases and any earlier missed publication. If either source changes, it calls `Publish F-Droid`.
+The normal check compares a digest of the eligible release inventory and retention policy with `fdroid/provenance.json`, without downloading APKs. This second path catches external releases and any earlier missed publication. If either source changes, it calls `Publish F-Droid`.
+
+The `fdroid` branch is a replaceable publication snapshot, not an archival history.
+The workflow shallow-fetches the previous snapshot, verifies the new publication, and replaces the branch with a parentless commit using an explicit force-with-lease against the fetched commit.
+An unchanged single-commit snapshot is retained; an unchanged legacy history is still replaced.
+The repository URL, signed indexes, and APK verification are unchanged. Each app retains up to three distinct verified version names, including the newest eligible stable version for prerelease-enabled sources. Candidate discovery scans eligible release metadata beyond the previous shared release window; all eligible ABI assets in a selected built-version or external release batch are verified. Oversized assets do not consume the quota.
+Removing old commits from the branch does not guarantee immediate server-side Git object reclamation.
 
 ## APK verification
 

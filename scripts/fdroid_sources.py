@@ -200,12 +200,12 @@ def gh_json(endpoint: str, *, token_env: str | None) -> Any:
     return github_retry(request, label=label)
 
 
-def list_releases(repository: str, *, token_env: str | None, release_limit: int,
+def list_releases(repository: str, *, token_env: str | None, release_limit: int | None,
                   include_prereleases: bool) -> list[dict[str, Any]]:
     selected: list[dict[str, Any]] = []
     stable_anchor: dict[str, Any] | None = None
     page = 1
-    while len(selected) < release_limit or (include_prereleases and stable_anchor is None):
+    while release_limit is None or len(selected) < release_limit or (include_prereleases and stable_anchor is None):
         endpoint = f"repos/{repository}/releases?per_page=100&page={page}"
         response = gh_json(endpoint, token_env=token_env)
         if not isinstance(response, list):
@@ -218,7 +218,7 @@ def list_releases(repository: str, *, token_env: str | None, release_limit: int,
                 stable_anchor = release
             if prerelease and not include_prereleases:
                 continue
-            if len(selected) < release_limit:
+            if release_limit is None or len(selected) < release_limit:
                 selected.append(release)
         if len(response) < 100:
             break
@@ -253,9 +253,6 @@ def matching_assets(
         or not all(isinstance(value, str) for value in exclude_patterns)
     ):
         raise SourceError(f"{source_name}: asset-exclude-patterns must be a string array")
-    release_limit = int(source.get("release-limit", 10))
-    if release_limit < 1:
-        raise SourceError(f"{source_name}: release-limit must be positive")
     include_prereleases = bool(source.get("include-prereleases", False))
     token_env_value = source.get("token-env")
     token_env = str(token_env_value) if token_env_value else None
@@ -275,7 +272,7 @@ def matching_assets(
     releases = list_releases(
         repository,
         token_env=token_env,
-        release_limit=max(release_limit, 10) if newest_release_only else release_limit,
+        release_limit=None,
         include_prereleases=include_prereleases,
     )
 
@@ -678,70 +675,116 @@ def validate_asset_native_codes(
         )
 
 
-def load_provenance_asset_ids(path: Path) -> set[tuple[str, str, int]]:
-    if not path.exists():
-        return set()
-    try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise SourceError(f"Invalid provenance JSON in {path}: {exc}") from exc
-    if not isinstance(manifest, dict) or manifest.get("schemaVersion") not in {1, 2, 3, 4}:
-        raise SourceError(f"Unsupported provenance schema in {path}")
-    packages = manifest.get("packages")
-    if not isinstance(packages, list):
-        raise SourceError(f"Invalid packages array in {path}")
-
-    result: set[tuple[str, str, int]] = set()
-    for record in packages:
-        if not isinstance(record, dict):
-            raise SourceError(f"Invalid package record in {path}")
-        asset_id = record.get("assetId")
-        if not isinstance(asset_id, int) or isinstance(asset_id, bool):
-            continue
-        source = record.get("source")
-        repository = record.get("repository")
-        if not all(isinstance(value, str) and value for value in (source, repository)):
-            raise SourceError(f"Incomplete package record in {path}")
-        key = (source, repository, asset_id)
-        if key in result:
-            raise SourceError(f"Duplicate GitHub asset ID in {path}: {key}")
-        result.add(key)
-    return result
+def selection_digest(source: dict[str, Any], assets: list[Asset], max_size: int | None) -> str:
+    """Compare discovery inputs, not just retained APK IDs, without downloading APKs."""
+    payload = {
+        "policy": source,
+        "maxSize": max_size,
+        "assets": [
+            [a.repository, a.asset_id, a.asset_name, a.release_tag, a.prerelease, a.size]
+            for a in assets
+        ],
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
 def probe_sources(config_path: Path, provenance_path: Path) -> bool:
     config = load_config(config_path)
-    max_repo_asset_size = config.get("max-repo-asset-size")
-    cached_ids = load_provenance_asset_ids(provenance_path)
-    desired_assets: set[tuple[str, str, int]] = set()
-    configured_source_names = {str(source["name"]) for source in config["source"]}
+    max_size = config.get("max-repo-asset-size")
+    old = load_provenance(provenance_path).get("selectionDigests", {}) if provenance_path.exists() else {}
+    if not isinstance(old, dict):
+        raise SourceError(f"Invalid selectionDigests in {provenance_path}")
+    desired = {}
     for source in config["source"]:
-        assets = matching_assets(source, max_repo_asset_size=max_repo_asset_size)
-        source_name = str(source["name"])
-        if not assets:
-            raise SourceError(f"{source_name}: no matching APK release assets found")
-        desired_assets.update(
-            (asset.source_name, asset.repository, asset.asset_id) for asset in assets
-        )
-
-    cached_selected = {key for key in cached_ids if key[0] in configured_source_names}
-    added = desired_assets - cached_selected
-    removed = cached_selected - desired_assets
-
-    if not provenance_path.exists():
-        print(f"No published provenance found at {provenance_path}")
-    if added:
-        print("New selected release assets:")
-        for source, repository, asset_id in sorted(added):
-            print(f"  + {source}: {repository} asset {asset_id}")
-    if removed:
-        print("Release assets no longer selected by configuration:")
-        for source, repository, asset_id in sorted(removed):
-            print(f"  - {source}: {repository} asset {asset_id}")
-
-    changed = not provenance_path.exists() or bool(added or removed)
-    print(f"changed={1 if changed else 0}")
+        name = str(source["name"])
+        assets = matching_assets(source, max_repo_asset_size=max_size)
+        if not assets and source["repository"] != "@self":
+            raise SourceError(f"{name}: no matching APK release assets found")
+        desired[name] = selection_digest(source, assets, max_size)
+        if desired[name] != old.get(name):
+            print(f"Candidate inventory or retention policy changed: {name}")
+    changed = old != desired
+    print(f"changed={int(changed)}")
     return changed
+
+
+def version_group(record: dict[str, Any]) -> str:
+    # Different ABI APKs can carry different version codes for one app version.
+    return str(record["versionName"] or record["versionCode"])
+
+
+def version_sort_key(value: str) -> tuple:
+    return tuple((0, int(part)) if part.isdigit() else (1, part.lower())
+                 for part in re.split(r"[.-]", value))
+
+
+def candidate_batches(source: dict[str, Any], assets: list[Asset]):
+    """Yield newest candidate version batches, including all matching ABI assets.
+
+    For our builds, use the producer's app-brand-vVERSION-ARCH.apk contract to
+    gather variants across release tags, without downloading the full history.
+    For external apps the release tag is the discovery batch; actual APK
+    version names, not tag counts, consume the retention quota.
+    """
+    if source["repository"] == "@self":
+        apps = source["built-apps"]
+        groups: dict[str, dict[str, dict[str, Asset]]] = {}
+        for asset in assets:
+            app = next((name for name in sorted(apps, key=len, reverse=True) if asset.asset_name.startswith(name + "-")), None)
+            if app is None:
+                continue
+            match = re.fullmatch(
+                re.escape(app) + r"-.+-v(.+)-(?:universal|arm64-v8a|arm-v7a|armeabi-v7a|x86_64|x86)\.apk",
+                asset.asset_name,
+            )
+            if match is None:
+                raise SourceError(f"Unexpected built APK name: {asset.asset_name}")
+            version = match.group(1).removesuffix("-SECONDARY")
+            # A later release can replace a particular filename. The latest
+            # size-eligible copy wins; other ABI filenames remain candidates.
+            groups.setdefault(app, {}).setdefault(version, {})[asset.asset_name] = asset
+        for app, versions in groups.items():
+            for version in sorted(versions, key=version_sort_key, reverse=True):
+                yield apps[app], list(versions[version].values())
+    else:
+        package, = source["package-certificates"]
+        groups: dict[str, list[Asset]] = {}
+        for asset in assets:
+            groups.setdefault(asset.release_tag, []).append(asset)
+        batches = list(reversed(list(groups.values())))
+        if source.get("include-prereleases"):
+            # Keep the newest eligible stable version within the same quota.
+            stable = next((batch for batch in batches if not batch[0].prerelease), None)
+            if stable is not None:
+                batches.remove(stable)
+                batches.insert(0, stable)
+        for batch in batches:
+            yield package, batch
+
+
+def retained_records(records: list[dict[str, Any]], config: dict[str, Any]) -> list[dict[str, Any]]:
+    limits = {str(source["name"]): source["version-limit"] for source in config["source"]}
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for record in records:
+        grouped.setdefault((record["source"], record["packageName"]), []).append(record)
+    result = []
+    for (source, _), rows in grouped.items():
+        versions: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            versions.setdefault(version_group(row), []).append(row)
+
+        def rank(name: str) -> int:
+            return max(int(row["versionCode"]) for row in versions[name])
+
+        names = sorted(versions, key=rank, reverse=True)
+        limit = limits[source]
+        stable = next((name for name in names if any(not row["prerelease"] for row in versions[name])), None)
+        selected = names[:limit]
+        if stable is not None and stable not in selected:
+            selected[-1] = stable
+        for name in selected:
+            result.extend(versions[name])
+    return result
 
 
 def load_config(path: Path) -> dict[str, Any]:
@@ -757,6 +800,9 @@ def load_config(path: Path) -> dict[str, Any]:
     fdroid = project.get("fdroid")
     if not isinstance(fdroid, dict):
         raise SourceError(f"{path}: missing [fdroid] configuration")
+    unknown_fdroid_keys = set(fdroid) - {"max-repo-asset-size", "include-built-releases", "version-limit"}
+    if unknown_fdroid_keys:
+        raise SourceError(f"{path}: unsupported fdroid keys: {', '.join(sorted(unknown_fdroid_keys))}")
     max_repo_asset_size = fdroid.get("max-repo-asset-size")
     if max_repo_asset_size is not None and (
         not isinstance(max_repo_asset_size, int)
@@ -767,13 +813,9 @@ def load_config(path: Path) -> dict[str, Any]:
     include_built_releases = fdroid.get("include-built-releases", True)
     if not isinstance(include_built_releases, bool):
         raise SourceError(f"{path}: include-built-releases must be true or false")
-    built_release_limit = fdroid.get("built-release-limit", 10)
-    if (
-        not isinstance(built_release_limit, int)
-        or isinstance(built_release_limit, bool)
-        or built_release_limit < 1
-    ):
-        raise SourceError(f"{path}: built-release-limit must be a positive integer")
+    version_limit = fdroid.get("version-limit", 3)
+    if not isinstance(version_limit, int) or isinstance(version_limit, bool) or version_limit < 1:
+        raise SourceError(f"{path}: version-limit must be a positive integer")
 
     raw_apps = project.get("apps")
     if not isinstance(raw_apps, dict) or not raw_apps:
@@ -802,7 +844,8 @@ def load_config(path: Path) -> dict[str, Any]:
                 "display-name": "patched-kushion",
                 "repository": "@self",
                 "asset-patterns": active_built_asset_patterns,
-                "release-limit": built_release_limit,
+                "version-limit": version_limit,
+                "built-apps": {name.lower(): package for name, package in active_built_apps},
                 "include-prereleases": False,
                 "allow-unpinned": True,
                 "package-allowlist": active_built_packages,
@@ -815,7 +858,7 @@ def load_config(path: Path) -> dict[str, Any]:
         "repository",
         "asset-patterns",
         "asset-exclude-patterns",
-        "release-limit",
+        "version-limit",
         "include-prereleases",
         "token-env",
         "max-asset-size",
@@ -873,11 +916,15 @@ def load_config(path: Path) -> dict[str, Any]:
             "display-name": str(app.get("display-name") or app_name),
             "repository": repository,
             "package-certificates": {package_name: certificates},
+            "version-limit": version_limit,
         }
         for key in allowed_release_keys - {"repository", "certificates"}:
             if key in release:
                 source[key] = release[key]
 
+        limit = source["version-limit"]
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise SourceError(f"{path}: invalid version-limit for release app {app_name!r}")
         token_env = source.get("token-env")
         if token_env is not None and (
             not isinstance(token_env, str) or not ENV_NAME_RE.fullmatch(token_env)
@@ -1007,115 +1054,137 @@ def sync_sources(
         staged_repo = temp / "repo"
         staged_repo.mkdir()
         records: list[dict[str, Any]] = []
-        identities: dict[tuple[str, str, tuple[str, ...]], str] = {}
+        identities: dict[tuple[str, str, tuple[str, ...]], dict[str, Any]] = {}
+        selection_digests: dict[str, str] = {}
         output_by_sha: dict[str, Path] = {}
 
         for source in config["source"]:
             direct_assets = publication_assets(
                 source, publication_path, max_repo_asset_size=max_repo_asset_size
             )
+            complete_inventory = True
             try:
                 assets = matching_assets(source, max_repo_asset_size=max_repo_asset_size)
             except SourceError as exc:
+                complete_inventory = False
                 if (direct_assets or handoff_diagnostics) and str(source.get("repository", "")) == "@self":
                     eprint(
                         f"Built-release listing could not be queried ({exc}); "
                         "using the current publication handoff for @self"
                     )
-                    assets = []
+                    # A failed listing is not evidence that previously retained APKs
+                    # disappeared. Keep their immutable IDs as candidates.
+                    assets = [
+                        Asset(
+                            source_name=c.record["source"], repository=c.record["repository"],
+                            release_tag=c.record["releaseTag"], release_name=c.record["releaseName"],
+                            published_at=c.record["publishedAt"], prerelease=c.record["prerelease"],
+                            asset_id=c.record["assetId"], asset_name=c.record["assetName"],
+                            asset_url=f"repos/{c.record['repository']}/releases/assets/{c.record['assetId']}",
+                            browser_download_url=c.record["assetUrl"], github_digest=c.record.get("githubDigest"),
+                            size=c.record.get("assetSize"), token_env=None,
+                        )
+                        for c in cached_assets.values()
+                        if c.record["source"] == source["name"]
+                        and c.record["repository"] == expand_repository("@self")
+                        and c.record.get("packageName") in source["package-allowlist"]
+                        and any(fnmatch.fnmatchcase(c.record["assetName"], pattern)
+                                for pattern in source["asset-patterns"])
+                        and (max_repo_asset_size is None or
+                             isinstance(c.record.get("assetSize"), int) and c.record["assetSize"] <= max_repo_asset_size)
+                    ]
                 else:
                     raise
             seen_asset_ids = {asset.asset_id for asset in assets}
             assets.extend(asset for asset in direct_assets if asset.asset_id not in seen_asset_ids)
             source_name = str(source["name"])
+            if complete_inventory:
+                selection_digests[source_name] = selection_digest(source, assets, max_repo_asset_size)
             if not assets:
-                if handoff_diagnostics and str(source.get("repository", "")) == "@self":
-                    eprint(f"{source_name}: no size-eligible built APKs; recording publication diagnostics only")
+                if source["repository"] == "@self":
+                    eprint(f"{source_name}: no size-eligible built APKs")
                     continue
                 raise SourceError(f"{source_name}: no matching APK release assets found")
-            for index, asset in enumerate(assets):
-                download_path = (
-                    downloads
-                    / safe_filename_part(source_name)
-                    / f"{index:04d}-{safe_filename_part(asset.asset_name)}"
-                )
-                cached = cached_assets.get(
-                    (asset.source_name, asset.repository, asset.asset_id)
-                )
-                identity = cached_identity(asset, cached) if cached else None
-                if identity is not None:
-                    apk_path = cached.path
-                    reused_count += 1
-                else:
-                    download_asset(asset, download_path)
-                    apk_path = download_path
-                    identity = inspect_apk(apk_path)
-                    downloaded_count += 1
-                package_allowlist = source.get("package-allowlist")
-                if (
-                    isinstance(package_allowlist, list)
-                    and identity.package_name not in package_allowlist
-                ):
-                    eprint(
-                        f"Skipping retired/unconfigured built package {identity.package_name} "
-                        f"from {asset.release_tag}/{asset.asset_name}"
-                    )
+            asset_order = {asset.asset_id: index for index, asset in enumerate(assets)}
+            for package, batch in candidate_batches(source, assets):
+                versions = {version_group(row) for row in records if row["packageName"] == package}
+                if len(versions) >= source["version-limit"]:
                     continue
-                if max_repo_asset_size is not None:
-                    actual_size = apk_path.stat().st_size
-                    if actual_size > max_repo_asset_size:
-                        raise SourceError(
-                            f"{asset.asset_name}: downloaded APK is {actual_size} bytes, "
-                            f"exceeding max-repo-asset-size={max_repo_asset_size}"
-                        )
-                verify_github_digest(asset, identity.sha256)
-                validate_source_pins(source, identity)
-                validate_asset_native_codes(source, asset, identity)
-
-                identity_key = (
-                    identity.package_name,
-                    identity.version_code,
-                    identity.native_codes,
-                )
-                previous_sha = identities.get(identity_key)
-                if previous_sha and previous_sha != identity.sha256:
-                    if source.get("repository") == "@self":
-                        # matching_assets() returns releases from oldest to newest.
-                        # Keep the newest successful APK for the same F-Droid identity.
-                        records = [
-                            record
-                            for record in records
-                            if not (
-                                record.get("source") == source_name
-                                and record.get("packageName") == identity.package_name
-                                and record.get("versionCode") == identity.version_code
-                                and tuple(record.get("nativeCodes", [])) == identity.native_codes
-                            )
-                        ]
+                for asset in batch:
+                    index = asset_order[asset.asset_id]
+                    download_path = (
+                        downloads
+                        / safe_filename_part(source_name)
+                        / f"{index:04d}-{safe_filename_part(asset.asset_name)}"
+                    )
+                    cached = cached_assets.get(
+                        (asset.source_name, asset.repository, asset.asset_id)
+                    )
+                    identity = cached_identity(asset, cached) if cached else None
+                    if identity is not None:
+                        apk_path = cached.path
+                        reused_count += 1
                     else:
-                        raise SourceError(
-                            f"Conflicting APKs for {identity.package_name} versionCode "
-                            f"{identity.version_code} nativeCodes={identity.native_codes}: "
-                            f"{previous_sha} and {identity.sha256}"
+                        download_asset(asset, download_path)
+                        apk_path = download_path
+                        identity = inspect_apk(apk_path)
+                        downloaded_count += 1
+                    package_allowlist = source.get("package-allowlist")
+                    if (
+                        isinstance(package_allowlist, list)
+                        and identity.package_name not in package_allowlist
+                    ):
+                        eprint(
+                            f"Skipping retired/unconfigured built package {identity.package_name} "
+                            f"from {asset.release_tag}/{asset.asset_name}"
                         )
-                identities[identity_key] = identity.sha256
+                        continue
+                    if identity.package_name != package:
+                        raise SourceError(f"{asset.asset_name}: expected package {package}, got {identity.package_name}")
+                    if max_repo_asset_size is not None:
+                        actual_size = apk_path.stat().st_size
+                        if actual_size > max_repo_asset_size:
+                            raise SourceError(
+                                f"{asset.asset_name}: downloaded APK is {actual_size} bytes, "
+                                f"exceeding max-repo-asset-size={max_repo_asset_size}"
+                            )
+                    verify_github_digest(asset, identity.sha256)
+                    validate_source_pins(source, identity)
+                    validate_asset_native_codes(source, asset, identity)
 
-                if identity.sha256 not in output_by_sha:
-                    abi_part = (
-                        "_" + safe_filename_part("-".join(identity.native_codes))
-                        if identity.native_codes else ""
+                    identity_key = (
+                        identity.package_name,
+                        identity.version_code,
+                        identity.native_codes,
                     )
-                    filename = (
-                        f"{safe_filename_part(identity.package_name)}_"
-                        f"{safe_filename_part(identity.version_code)}{abi_part}_"
-                        f"{identity.sha256[:12].lower()}.apk"
-                    )
-                    output = staged_repo / filename
-                    shutil.copyfile(apk_path, output)
-                    output_by_sha[identity.sha256] = output
+                    previous_record = identities.get(identity_key)
+                    if previous_record is not None:
+                        if previous_record["sha256"] != identity.sha256 and source["repository"] != "@self":
+                            raise SourceError(
+                                f"Conflicting APKs for {identity.package_name} versionCode "
+                                f"{identity.version_code} nativeCodes={identity.native_codes}: "
+                                f"{previous_record['sha256']} and {identity.sha256}"
+                            )
+                        # Batches are visited by version, not publication order.
+                        if asset_order[asset.asset_id] < asset_order[previous_record["assetId"]]:
+                            continue
+                        records.remove(previous_record)
 
-                records.append(
-                    {
+                    if identity.sha256 not in output_by_sha:
+                        abi_part = (
+                            "_" + safe_filename_part("-".join(identity.native_codes))
+                            if identity.native_codes else ""
+                        )
+                        filename = (
+                            f"{safe_filename_part(identity.package_name)}_"
+                            f"{safe_filename_part(identity.version_code)}{abi_part}_"
+                            f"{identity.sha256[:12].lower()}.apk"
+                        )
+                        output = staged_repo / filename
+                        shutil.copyfile(apk_path, output)
+                        output_by_sha[identity.sha256] = output
+
+                    record = {
                         "source": source_name,
                         "repository": asset.repository,
                         "releaseTag": asset.release_tag,
@@ -1135,8 +1204,10 @@ def sync_sources(
                         "assetSize": asset.size,
                         "repoFilename": output_by_sha[identity.sha256].name,
                     }
-                )
+                    identities[identity_key] = record
+                    records.append(record)
 
+        records = retained_records(records, config)
         referenced_filenames = {str(record["repoFilename"]) for record in records}
         for apk in staged_repo.glob("*.apk"):
             if apk.name not in referenced_filenames:
@@ -1173,6 +1244,7 @@ def sync_sources(
 
         manifest = {
             "schemaVersion": 4,
+            "selectionDigests": selection_digests,
             "packages": sorted(
                 records,
                 key=lambda row: (
@@ -1197,7 +1269,7 @@ def sync_sources(
         temporary_manifest.replace(provenance_path)
 
     print(
-        f"Prepared {len(output_by_sha)} unique APK(s) from {len(config['source'])} "
+        f"Prepared {len(referenced_filenames)} unique APK(s) from {len(config['source'])} "
         f"source(s): reused {reused_count}, downloaded {downloaded_count}"
     )
     for apk in sorted(repo_dir.glob("*.apk")):
@@ -1496,7 +1568,7 @@ def add_release_app(args: argparse.Namespace) -> None:
         "name": name,
         "repository": args.repository,
         "asset-patterns": args.pattern,
-        "release-limit": args.release_limit,
+        "version-limit": args.version_limit,
         "include-prereleases": args.include_prereleases,
     }
     if args.token_env:
@@ -1554,7 +1626,7 @@ def add_release_app(args: argparse.Namespace) -> None:
         f"[apps.{app_key}.release]",
         f"repository = {toml_quote(args.repository)}",
         f"asset-patterns = {toml_array(args.pattern)}",
-        f"release-limit = {args.release_limit}",
+        f"version-limit = {args.version_limit}",
         f"include-prereleases = {'true' if args.include_prereleases else 'false'}",
         f"certificates = {toml_array(sorted(certificates))}",
     ]
@@ -1619,7 +1691,7 @@ def parser() -> argparse.ArgumentParser:
     add.add_argument("--config", default="config.toml")
     add.add_argument("--name")
     add.add_argument("--pattern", action="append", default=[])
-    add.add_argument("--release-limit", type=int, default=5)
+    add.add_argument("--version-limit", type=int, default=3)
     add.add_argument("--include-prereleases", action="store_true")
     add.add_argument("--token-env")
     return root
@@ -1635,8 +1707,8 @@ def main() -> int:
             require_command("apksigner")
         if getattr(args, "pattern", None) == []:
             args.pattern = ["*.apk"]
-        if getattr(args, "release_limit", 1) < 1:
-            raise SourceError("release-limit must be positive")
+        if getattr(args, "version_limit", 1) < 1:
+            raise SourceError("version-limit must be positive")
         if args.command == "sync":
             sync_sources(
                 Path(args.config),

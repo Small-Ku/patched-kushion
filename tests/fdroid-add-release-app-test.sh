@@ -70,7 +70,7 @@ FAKE_RELEASES="$tmp/releases.json" \
     --config "$tmp/sources.toml" \
     --name new-app \
     --pattern 'app-universal.apk' \
-    --release-limit 4 >/dev/null
+    --version-limit 4 >/dev/null
 
 python3 - "$tmp/sources.toml" <<'PY'
 import pathlib
@@ -83,7 +83,7 @@ assert app["package-name"] == "com.example.new"
 release = app["release"]
 assert release["repository"] == "upstream/new-app"
 assert release["asset-patterns"] == ["app-universal.apk"]
-assert release["release-limit"] == 4
+assert release["version-limit"] == 4
 assert release["certificates"] == ["C" * 64]
 PY
 

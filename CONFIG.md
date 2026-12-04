@@ -203,7 +203,7 @@ package-name = "org.example.app"
 repository = "OWNER/REPOSITORY"
 asset-patterns = ["*-arm64-v8a.apk", "*-universal.apk"]
 asset-exclude-patterns = ["*-legacy-*"]
-release-limit = 5
+version-limit = 3
 include-prereleases = false
 certificates = ["A1B2C3D4E5F60718..."]
 ```
@@ -248,11 +248,11 @@ Repository-wide F-Droid behavior belongs under `[fdroid]`:
 [fdroid]
 max-repo-asset-size = 104857600
 include-built-releases = true
-built-release-limit = 10
+version-limit = 3
 ```
 
 `include-built-releases` imports patched APKs from this repository's own GitHub Releases.
-`built-release-limit` controls how many of those releases are considered.
+`version-limit` is the maximum number of distinct verified APK version names retained per app. Release discovery is not limited to a shared recent-release window. External apps may override `version-limit`; the newest eligible stable version is included within that limit.
 External release apps are discovered from `[apps.*.release]`; they are not duplicated under `[fdroid]`.
 
 The 100 MiB limit matches GitHub's Git blob limit for the published `fdroid` branch.

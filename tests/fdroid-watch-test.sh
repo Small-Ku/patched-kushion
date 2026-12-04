@@ -31,7 +31,7 @@ cat > "$tmp/self-releases.json" <<'JSON'
     "draft": false,
     "prerelease": false,
     "assets": [
-      {"id": 101, "name": "self-v10.apk", "browser_download_url": "https://example/self-v10.apk"}
+      {"id": 101, "name": "self-morphe-v10-universal.apk", "browser_download_url": "https://example/self-morphe-v10-universal.apk"}
     ]
   }
 ]
@@ -54,7 +54,7 @@ cat > "$tmp/sources.toml" <<'TOML'
 config-version = 1
 [fdroid]
 include-built-releases = true
-built-release-limit = 10
+version-limit = 3
 
 [apps.self]
 package-name = "com.example.self"
@@ -68,7 +68,7 @@ package-name = "org.example.app"
 [apps.external.release]
 repository = "upstream/app"
 asset-patterns = ["*.apk"]
-release-limit = 1
+version-limit = 1
 certificates = ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]
 TOML
 
@@ -90,6 +90,23 @@ cat > "$tmp/provenance.json" <<'JSON'
 }
 JSON
 
+PATH="$tmp/bin:$PATH" FAKE_RELEASES="$tmp/releases.json" FAKE_SELF_RELEASES="$tmp/self-releases.json" GITHUB_REPOSITORY=example/patched-kushion python3 - "$root" "$tmp/sources.toml" "$tmp/provenance.json" <<'PY_DIGEST'
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+import fdroid_sources as f
+config = f.load_config(Path(sys.argv[2]))
+path = Path(sys.argv[3])
+manifest = json.loads(path.read_text())
+limit = config.get("max-repo-asset-size")
+manifest["selectionDigests"] = {
+    source["name"]: f.selection_digest(source, f.matching_assets(source, max_repo_asset_size=limit), limit)
+    for source in config["source"]
+}
+path.write_text(json.dumps(manifest))
+PY_DIGEST
+
 unchanged=$(PATH="$tmp/bin:$PATH" FAKE_RELEASES="$tmp/releases.json" FAKE_SELF_RELEASES="$tmp/self-releases.json" \
   GITHUB_REPOSITORY=example/patched-kushion \
   python3 "$root/scripts/fdroid_sources.py" check \
@@ -102,8 +119,7 @@ changed=$(PATH="$tmp/bin:$PATH" FAKE_RELEASES="$tmp/releases-new.json" FAKE_SELF
   python3 "$root/scripts/fdroid_sources.py" check \
     --config "$tmp/sources.toml" --provenance "$tmp/provenance.json")
 grep -q '^changed=1$' <<<"$changed"
-grep -q 'asset 203' <<<"$changed"
-grep -q 'asset 202' <<<"$changed"
+grep -q 'retention policy changed: external' <<<"$changed"
 
 
 sed 's/"id": 101/"id": 102/' "$tmp/self-releases.json" > "$tmp/self-releases-new.json"
@@ -112,7 +128,7 @@ self_changed=$(PATH="$tmp/bin:$PATH" FAKE_RELEASES="$tmp/releases.json" FAKE_SEL
   python3 "$root/scripts/fdroid_sources.py" check \
     --config "$tmp/sources.toml" --provenance "$tmp/provenance.json")
 grep -q '^changed=1$' <<<"$self_changed"
-grep -q 'patched-kushion asset 102' <<<"$self_changed"
+grep -q 'retention policy changed: patched-kushion' <<<"$self_changed"
 
 missing=$(PATH="$tmp/bin:$PATH" FAKE_RELEASES="$tmp/releases.json" FAKE_SELF_RELEASES="$tmp/self-releases.json" \
   GITHUB_REPOSITORY=example/patched-kushion \

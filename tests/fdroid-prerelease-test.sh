@@ -83,7 +83,7 @@ package-name = "org.example.app"
 [apps.external.release]
 repository = "upstream/app"
 asset-patterns = ["app-universal.apk"]
-release-limit = 1
+version-limit = 2
 include-prereleases = true
 certificates = ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]
 TOML
@@ -98,7 +98,7 @@ import json, sys
 m=json.load(open(sys.argv[1], encoding='utf-8'))
 assert m['schemaVersion'] == 4
 rows=m['packages']
-# release-limit=1 keeps the newest prerelease plus the newest stable anchor.
+# version-limit=2 keeps the newest prerelease plus the newest stable anchor.
 assert {r['assetId'] for r in rows} == {302, 201}
 assert {r['assetId']: r['prerelease'] for r in rows} == {302: True, 201: False}
 PY
