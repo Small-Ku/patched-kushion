@@ -33,6 +33,7 @@ scripts/capture-build-stage.sh
 scripts/ci_summary.py
 scripts/fdroid_release_gate.py
 scripts/fdroid_sources.py
+scripts/fdroid_store.py
 scripts/generate-fdroid-identity.sh
 scripts/generate-package-identity.sh
 scripts/googleplay.py

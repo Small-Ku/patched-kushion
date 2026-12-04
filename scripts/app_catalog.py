@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fdroid_store import copy_fields
+
 PACKAGE_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$")
 PACKAGE_PREFIX = "de.kwoo.shion."
 
@@ -156,17 +158,11 @@ def write_metadata(apps: list[App], metadata_dir: Path, repository: str) -> None
     metadata_dir.mkdir(parents=True, exist_ok=True)
     source_url = f"https://github.com/{repository}"
     for app in apps:
-        description = [
-            "This is the stable non-root patched-kushion build of " + app.display_name + ".",
-            "",
-            f"Current patch bundle: {app.patch_brand} ({app.patches_source})",
-            f"Patch frontend: {app.cli_source}",
-            f"Upstream package: {app.upstream_package}",
-            f"Stable package identity: {app.package_name}",
-            "",
-            "The patch implementation may change in a later release without changing this package identity. "
-            "Build configuration and APK provenance are published in the source repository.",
-        ]
+        summary, copy, categories = copy_fields(
+            app.package_name, "Patched " + app.display_name + " build",
+            "An independently distributed modified build of " + app.display_name + ".",
+        )
+        description = copy.splitlines()
         if app.patches_source == "MorpheApp/morphe-patches":
             description.extend(
                 [
@@ -177,7 +173,8 @@ def write_metadata(apps: list[App], metadata_dir: Path, repository: str) -> None
             )
         body = [
             f"Name: {yaml_string(app.display_name)}",
-            f"Summary: {yaml_string('Patched ' + app.display_name + ' build')}",
+            f"Summary: {yaml_string(summary)}",
+            *([f"Categories: {json.dumps(categories)}"] if categories else []),
             "Description: |-",
             *(f"  {line}" if line else "" for line in description),
             f"SourceCode: {yaml_string(source_url)}",

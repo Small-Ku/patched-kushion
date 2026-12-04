@@ -16,6 +16,7 @@ with zipfile.ZipFile(apk, "w") as zf:
     for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"):
         zf.writestr(f"lib/{abi}/libfixture.so", b"fixture")
 
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 spec = importlib.util.spec_from_file_location("fdroid_sources", repo / "scripts/fdroid_sources.py")
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module

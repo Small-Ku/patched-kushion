@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, TypeVar
 
+from fdroid_store import copy_fields
+
 PACKAGE_RE = re.compile(
     r"package:\s+name='(?P<name>[^']+)'\s+versionCode='(?P<code>[^']+)'"
     r"(?:\s+versionName='(?P<version>[^']*)')?"
@@ -1398,9 +1400,14 @@ def write_source_metadata(config_path: Path, provenance_path: Path, metadata_dir
                 )
             current_version = str(current.get("versionName") or current.get("releaseTag") or "")
             source_url = f"https://github.com/{repository}"
+            summary, description, categories = copy_fields(
+                package_name, "Release mirror from " + repository,
+            )
             body = [
                 f"Name: {yaml_string(display_name)}",
-                f"Summary: {yaml_string('Release mirror from ' + repository)}",
+                f"Summary: {yaml_string(summary)}",
+                *([f"Categories: {json.dumps(categories)}"] if categories else []),
+                *(["Description: |-", *(f"  {line}" if line else "" for line in description.splitlines())] if description else []),
                 f"SourceCode: {yaml_string(source_url)}",
                 f"CurrentVersion: {yaml_string(current_version)}",
                 f"CurrentVersionCode: {current_version_code}",

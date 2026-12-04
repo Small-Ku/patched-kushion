@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
 spec = importlib.util.spec_from_file_location(
     "fdroid_sources", Path(sys.argv[1]) / "scripts/fdroid_sources.py"
 )

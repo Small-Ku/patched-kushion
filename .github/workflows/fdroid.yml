@@ -146,6 +146,8 @@ jobs:
           fi
           python scripts/ci_summary.py "${args[@]}"
 
+      - uses: ./.github/actions/prepare-knit-artwork
+
       - name: Create Signed Indexes
         working-directory: ${{ steps.branch.outputs.site }}/fdroid
         env:
@@ -162,6 +164,10 @@ jobs:
             --config "$GITHUB_WORKSPACE/config.toml" \
             --provenance provenance.json \
             --metadata-dir metadata
+          artwork_key=$(python "$GITHUB_WORKSPACE/scripts/prepare_knit_artwork.py" --key)
+          python "$GITHUB_WORKSPACE/scripts/fdroid_store.py" stage \
+            --repo repo --provenance provenance.json \
+            --artwork-root "$GITHUB_WORKSPACE/kushion-patches/patches/build/knit-artwork/$artwork_key"
           mkdir -p config
           cp "$GITHUB_WORKSPACE/fdroid/releaseChannels.yml" config/releaseChannels.yml
           fdroid update --clean --create-metadata --delete-unknown --pretty --use-date-from-apk
@@ -169,6 +175,8 @@ jobs:
             --provenance provenance.json \
             --index-v1 repo/index-v1.jar \
             --index-v2 repo/index-v2.json
+          python "$GITHUB_WORKSPACE/scripts/fdroid_store.py" verify \
+            --repo repo --provenance provenance.json
 
       - name: Verify Repository
         id: verify

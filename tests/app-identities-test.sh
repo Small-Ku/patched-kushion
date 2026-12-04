@@ -35,9 +35,9 @@ test -s "$tmp/metadata/de.kwoo.shion.messenger.yml"
 test ! -e "$tmp/metadata/de.kwoo.shion.x.yml"
 test ! -e "$tmp/metadata/de.kwoo.shion.threads.yml"
 test ! -e "$tmp/metadata/de.kwoo.shion.facebook.yml"
-grep -Fq 'Current patch bundle: De-Vanced (RookieEnough/De-Vanced)' \
+grep -Fq 'Photo library with per-account backup controls' \
   "$tmp/metadata/de.kwoo.shion.photos.yml"
-grep -Fq 'Stable package identity: de.kwoo.shion.photos' \
+grep -Fq 'Control backup of folders within DCIM' \
   "$tmp/metadata/de.kwoo.shion.photos.yml"
 grep -Fq 'not an official Morphe release and not affiliated with Morphe' \
   "$tmp/metadata/de.kwoo.shion.youtube.yml"

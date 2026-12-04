@@ -190,3 +190,20 @@ https://raw.githubusercontent.com/OWNER/REPOSITORY/fdroid/fdroid/repo?fingerprin
 ```
 
 The workflow reads this fingerprint from the signed `index-v1.jar`.
+
+
+## Store presentation
+
+`fdroid/store.toml` defines user-facing English summaries, descriptions,
+categories and artwork by stable package identity. Patched apps retain their
+unofficial-build and applicable patch-license notices; APK provenance and
+source links remain separate from the store copy.
+
+Publication reuses the validated Knit artwork cache (xxxhdpi legacy PNG).
+External apps use their original upstream launcher/store artwork, pinned by
+source commit and SHA-256 in the catalog. Only packages in verified APK
+provenance receive explicit icons in `repo/<package>/en-US/`; the metadata
+does not make an unavailable APK installable. F-Droid generates the
+content-addressed icon files, and publication checks the indexed metadata and
+icon digests before pushing the snapshot. Newly configured external apps
+without a curated entry retain the existing generated metadata fallback.

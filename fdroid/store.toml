@@ -1,0 +1,109 @@
+# User-facing copy and explicit store artwork, keyed by stable Android package.
+# URLs are immutable upstream source revisions; SHA-256 covers the original bytes.
+
+["de.kwoo.shion.youtube"]
+summary = "Video playback with additional controls"
+description = """
+Watch YouTube videos with additional playback controls and customization.
+
+Credits:
+- Google — Original YouTube application.
+- Morphe contributors — Application patches (https://github.com/MorpheApp/morphe-patches).
+- Kushion Patches and patched-kushion contributors — Knit branding and project-specific patches (https://github.com/Small-Ku/patched-kushion).
+- Poly Haven — Knitted Fleece texture (CC0; https://polyhaven.com/a/knitted_fleece).
+
+KnitTube is an independently distributed, modified version of YouTube, not an official Google app."""
+categories = ["Multimedia"]
+knit = "tube"
+
+["de.kwoo.shion.music"]
+summary = "Music playback with additional controls"
+description = """
+Listen to music with additional playback controls and customization.
+
+Credits:
+- Google — Original YouTube Music application.
+- Morphe contributors — Application patches (https://github.com/MorpheApp/morphe-patches).
+- Kushion Patches and patched-kushion contributors — Knit branding and project-specific patches (https://github.com/Small-Ku/patched-kushion).
+- Poly Haven — Knitted Fleece texture (CC0; https://polyhaven.com/a/knitted_fleece).
+
+KnitMusic is an independently distributed, modified version of YouTube Music, not an official Google app."""
+categories = ["Multimedia"]
+knit = "music"
+
+["de.kwoo.shion.photos"]
+summary = "Photo library with per-account backup controls"
+description = """
+Organize, explore and back up your photo library with greater control over your backup preferences.
+
+Features:
+- Independent backup settings for each Google account.
+- Control backup of folders within DCIM, including screenshots.
+- Improved account switching and selected-account persistence.
+
+Credits:
+- Google — Original Google Photos application.
+- De-Vanced contributors — Application patches (https://github.com/RookieEnough/De-Vanced).
+- Kushion Patches and patched-kushion contributors — Knit branding and project-specific patches (https://github.com/Small-Ku/patched-kushion).
+- Poly Haven — Knitted Fleece texture (CC0; https://polyhaven.com/a/knitted_fleece).
+
+KnitPhotos is an independently distributed, modified version of Google Photos, not an official Google app."""
+categories = ["Multimedia"]
+knit = "photos"
+
+["de.kwoo.shion.instagram"]
+summary = "Photo and video sharing with customization"
+description = """
+Browse and share photos and videos with additional customization from the Piko patches.
+
+Credits:
+- Meta — Original Instagram application.
+- Piko contributors — Application patches (https://github.com/crimera/piko).
+- Kushion Patches and patched-kushion contributors — Knit branding and project-specific patches (https://github.com/Small-Ku/patched-kushion).
+- Poly Haven — Knitted Fleece texture (CC0; https://polyhaven.com/a/knitted_fleece).
+
+Knitstagram is an independently distributed, modified version of Instagram, not an official Meta app."""
+categories = ["Internet"]
+knit = "instagram"
+
+["de.kwoo.shion.messenger"]
+summary = "Messaging with additional customization"
+description = """
+Stay connected through Messenger with modifications from the De-Vanced patches.
+
+Credits:
+- Meta — Original Messenger application.
+- De-Vanced contributors — Application patches (https://github.com/RookieEnough/De-Vanced).
+- Kushion Patches and patched-kushion contributors — Knit branding and project-specific patches (https://github.com/Small-Ku/patched-kushion).
+- Poly Haven — Knitted Fleece texture (CC0; https://polyhaven.com/a/knitted_fleece).
+
+Knittenger is an independently distributed, modified version of Messenger, not an official Meta app."""
+categories = ["Internet"]
+knit = "messenger"
+
+["app.revanced.android.gms"]
+summary = "Google services compatibility for modified apps"
+description = """
+MicroG RE provides Google services compatibility for supported modified Android applications, including account sign-in.
+
+Credits:
+- microG Project Team — Original microG framework (https://microg.org/).
+- MicroG RE and Morphe contributors — Upstream Android application and artwork (https://github.com/MorpheApp/MicroG-RE).
+
+patched-kushion mirrors the original upstream APK without modification."""
+categories = ["System"]
+icon-url = "https://raw.githubusercontent.com/MorpheApp/MicroG-RE/4d8c63b204d828d28ab3125687c5c22c21c064c2/play-services-core/src/main/res/mipmap-xxxhdpi/ic_launcher.webp"
+icon-sha256 = "c1e64132d7556093751750f83198b3495a4bad3d98f465a7972bfcf57ffedaf7"
+
+["io.nekohasekai.sfa"]
+summary = "Universal network proxy client"
+description = """
+Configure and use proxy connections with the sing-box networking engine on Android.
+
+Credits:
+- SagerNet and sing-box contributors — Proxy engine (https://github.com/SagerNet/sing-box) and Android client (https://github.com/SagerNet/sing-box-for-android).
+
+patched-kushion mirrors the original upstream APK without modification."""
+categories = ["Internet"]
+icon-url = "https://raw.githubusercontent.com/SagerNet/sing-box-for-android/c59b6651e4faa7b5c8d6a826575692e2a9a4251e/app/src/main/ic_launcher-playstore.png"
+icon-sha256 = "ebf42d78a4a2eac150e7aaccdfcc9a9d186be2abfeb2931b1f897f2e28cf2454"
