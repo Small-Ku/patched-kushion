@@ -744,10 +744,10 @@ def candidate_batches(source: dict[str, Any], assets: list[Asset]):
             version = match.group(1).removesuffix("-SECONDARY")
             # A later release can replace a particular filename. The latest
             # size-eligible copy wins; other ABI filenames remain candidates.
-            groups.setdefault(app, {}).setdefault(version, {})[asset.asset_name] = asset
-        for app, versions in groups.items():
+            groups.setdefault(apps[app], {}).setdefault(version, {})[asset.asset_name] = asset
+        for package, versions in groups.items():
             for version in sorted(versions, key=version_sort_key, reverse=True):
-                yield apps[app], list(versions[version].values())
+                yield package, list(versions[version].values())
     else:
         package, = source["package-certificates"]
         groups: dict[str, list[Asset]] = {}
@@ -802,7 +802,7 @@ def load_config(path: Path) -> dict[str, Any]:
     fdroid = project.get("fdroid")
     if not isinstance(fdroid, dict):
         raise SourceError(f"{path}: missing [fdroid] configuration")
-    unknown_fdroid_keys = set(fdroid) - {"max-repo-asset-size", "include-built-releases", "version-limit"}
+    unknown_fdroid_keys = set(fdroid) - {"max-repo-asset-size", "include-built-releases", "version-limit", "legacy-built-app-names"}
     if unknown_fdroid_keys:
         raise SourceError(f"{path}: unsupported fdroid keys: {', '.join(sorted(unknown_fdroid_keys))}")
     max_repo_asset_size = fdroid.get("max-repo-asset-size")
@@ -836,9 +836,18 @@ def load_config(path: Path) -> dict[str, Any]:
         and app.get("package-name")
     ]
     active_built_packages = sorted(package for _, package in active_built_apps)
-    active_built_asset_patterns = sorted(
-        f"{app_name.lower()}-*.apk" for app_name, _ in active_built_apps
-    )
+    built_apps = {name.lower(): package for name, package in active_built_apps}
+    legacy_names = fdroid.get("legacy-built-app-names", {})
+    if not isinstance(legacy_names, dict):
+        raise SourceError(f"{path}: legacy-built-app-names must be a table")
+    active_names = dict(active_built_apps)
+    for legacy, current in legacy_names.items():
+        if (not isinstance(legacy, str) or not SOURCE_NAME_RE.fullmatch(legacy)
+                or legacy != legacy.lower() or legacy in built_apps
+                or not isinstance(current, str) or current not in active_names):
+            raise SourceError(f"{path}: invalid legacy built app mapping {legacy!r} -> {current!r}")
+        built_apps[legacy] = active_names[current]
+    active_built_asset_patterns = sorted(f"{name}-*.apk" for name in built_apps)
     if include_built_releases and active_built_packages:
         sources.append(
             {
@@ -847,7 +856,7 @@ def load_config(path: Path) -> dict[str, Any]:
                 "repository": "@self",
                 "asset-patterns": active_built_asset_patterns,
                 "version-limit": version_limit,
-                "built-apps": {name.lower(): package for name, package in active_built_apps},
+                "built-apps": built_apps,
                 "include-prereleases": False,
                 "allow-unpinned": True,
                 "package-allowlist": active_built_packages,

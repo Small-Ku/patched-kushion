@@ -117,6 +117,35 @@ certificates = ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         self.assertFalse(f.probe_sources(self.config, self.provenance))
 
 
+    def test_legacy_names_share_current_package_retention(self):
+        self.config.write_text(self.config.read_text().replace(
+            '[apps.alpha]', '[fdroid.legacy-built-app-names]\noldalpha = "alpha"\n[apps.alpha]', 1))
+        self.self_releases = [
+            self.release("5", self.built(5, "alpha", 5, 50),
+                         self.asset(6, "oldalpha-morphe-v6-arm64-v8a.apk", "com.example.alpha", 60, "6", ("arm64-v8a",)),
+                         self.asset(7, "oldalpha-morphe-v7-arm64-v8a.apk", "com.retired.alpha", 70, "7"),
+                         self.asset(8, "oldalpha-morphe-v8-arm64-v8a.apk", "com.example.alpha", 80, "8", size=104857601)),
+            self.release("4", self.asset(4, "oldalpha-morphe-v5-x86.apk", "com.example.alpha", 51, "5", ("x86",)),
+                         self.asset(3, "oldalpha-morphe-v4-arm64-v8a.apk", "com.example.alpha", 40, "4", ("arm64-v8a",)),
+                         self.built(2, "alpha", 3, 30)),
+        ]
+        self.ext_releases = [self.release("v1", self.asset(101, "ext.apk", "com.example.ext", 1, "1"))]
+        rows = self.sync()
+        self.assertEqual({r["assetId"] for r in rows}, {3, 4, 5, 6, 101})
+        self.assertNotIn(8, self.downloaded)
+        self.assertNotIn(2, self.downloaded)
+        self.assertFalse(f.probe_sources(self.config, self.provenance))
+
+    def test_legacy_name_cannot_target_another_active_package(self):
+        self.config.write_text(self.config.read_text().replace(
+            '[apps.alpha]', '[fdroid.legacy-built-app-names]\noldalpha = "alpha"\n[apps.alpha]', 1))
+        self.self_releases = [self.release("1", self.asset(1, "oldalpha-morphe-v1-arm64-v8a.apk", "com.example.beta", 1, "1"))]
+        with self.assertRaisesRegex(f.SourceError, "expected package"):
+            self.sync()
+        self.config.write_text(self.config.read_text().replace('oldalpha = "alpha"','oldalpha = "ext"'))
+        with self.assertRaisesRegex(f.SourceError, "invalid legacy built app mapping"):
+            f.load_config(self.config)
+
     def test_handoff_preserves_verified_older_versions_when_listing_fails(self):
         self.self_releases = [
             self.release("3", self.built(3, "alpha", 3, 30)),

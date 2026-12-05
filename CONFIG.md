@@ -252,6 +252,7 @@ version-limit = 3
 ```
 
 `include-built-releases` imports patched APKs from this repository's own GitHub Releases.
+`[fdroid.legacy-built-app-names]` maps historical APK filename prefixes to current built app keys after a rename. Both names share one package/version retention group; APK identity, signature verification, digest and size checks still apply. This does not rename, rebuild or re-sign an existing release asset.
 `version-limit` is the maximum number of distinct verified APK version names retained per app. Release discovery is not limited to a shared recent-release window. External apps may override `version-limit`; the newest eligible stable version is included within that limit.
 External release apps are discovered from `[apps.*.release]`; they are not duplicated under `[fdroid]`.
 
