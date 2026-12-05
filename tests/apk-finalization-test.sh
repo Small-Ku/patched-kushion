@@ -82,12 +82,35 @@ finalize_apk "$tmp/input.apk" "$tmp/output.apk"
 cmp "$tmp/input.apk" "$tmp/output.apk"
 
 mapfile -t log < "$FINALIZE_LOG"
-[ "${#log[@]}" -eq 5 ]
+[ "${#log[@]}" -eq 6 ]
 [[ "${log[0]}" == optimize\ * ]]
 [[ "${log[1]}" == zipalign\ -P\ 16\ -f\ 4\ * ]]
-[[ "${log[2]}" == sign\ * ]]
-[[ "${log[3]}" == verify\ * ]]
-[[ "${log[4]}" == zipalign\ -c\ -P\ 16\ 4\ * ]]
+[[ "${log[2]}" == optimize\ *apk-optimized.*apk-native.* ]]
+[[ "${log[3]}" == sign\ * ]]
+[[ "${log[4]}" == verify\ * ]]
+[[ "${log[5]}" == zipalign\ -c\ -P\ 16\ 4\ * ]]
+
+# Optional native compression must keep the ordinary optimized APK on error
+# or if it grows after alignment. A smaller candidate wins before signing.
+optimize_zip() {
+  if [ "${3:-}" = --native-only ]; then
+    case "${NATIVE_CASE:-smaller}" in
+      fail) return 1 ;;
+      grow) printf 'native result larger than ordinary result\n' > "$2" ;;
+      *) printf 'n\n' > "$2" ;;
+    esac
+  else
+    printf 'ordinary\n' > "$2"
+  fi
+}
+for native_case in fail grow smaller; do
+  NATIVE_CASE=$native_case finalize_apk "$tmp/input.apk" "$tmp/output.apk"
+  if [ "$native_case" = smaller ]; then
+    [ "$(cat "$tmp/output.apk")" = n ]
+  else
+    [ "$(cat "$tmp/output.apk")" = payload ]
+  fi
+done
 
 # Even if the encoder saves bytes, alignment can consume the gain.
 optimize_zip() {

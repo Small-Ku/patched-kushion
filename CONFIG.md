@@ -30,7 +30,9 @@ enable-googleplay = true
 ```
 
 All keys are optional except that the table itself must exist.
-`compression-level` controls the initial module ZIP encoding. With PACKAGING_PROFILE=release, Zopfli then optimizes existing DEFLATE entries in every locally built APK and module ZIP; STORE methods remain unchanged (including modules explicitly configured with level 0). Drawable and mipmap PNGs additionally receive verified IDAT optimization with Oxipng and Zopfli. External mirrored APKs are not repacked.
+`compression-level` controls the initial module ZIP encoding. With PACKAGING_PROFILE=release, Zopfli then optimizes existing DEFLATE entries in every locally built APK and module ZIP; STORE methods remain unchanged in this lossless pass (including modules explicitly configured with level 0). Drawable and mipmap PNGs additionally receive verified IDAT optimization with Oxipng and Zopfli. External mirrored APKs are not repacked.
+Release APK finalization also attempts native library compression for every locally built APK, including APKs embedded in root modules. It enables an explicitly verified `android:extractNativeLibs` boolean and converts compressible STORE ELF libraries in standard Android ABI directories. Unsupported layouts or unsuccessful optimization retain the ordinary aligned APK, and the smaller aligned result is selected before signing. This reduces download size at the cost of extracting libraries during installation. Root module compatibility is best-effort. No app-specific setting is needed; dev builds, module ZIP STORE entries and mirrored APKs retain their original policy.
+
 Local builds default to PACKAGING_PROFILE=dev, which skips the additional compression pass. Update explicitly uses release. Both profiles use the same artwork, patch inputs, alignment and signing requirements; only release plans can enter the publication workflow.
 A patched app can override patch bundle, CLI, brand, or version in its `.build` table.
 

@@ -409,7 +409,7 @@ finalize_module_zip() {
 }
 
 finalize_apk() {
-	local input=$1 output=$2 zipalign aapt2 optimized aligned signed baseline op profile
+	local input=$1 output=$2 zipalign aapt2 optimized native_optimized aligned signed baseline op profile
 	profile=$(packaging_profile) || return 1
 	if ! zipalign=$(resolve_zipalign); then
 		epr "Could not finalize '$input': zipalign was not found in ZIPALIGN, PATH, or Android SDK build-tools"
@@ -442,6 +442,29 @@ finalize_apk() {
 			epr "zipalign error for '$input': $op"
 			return 1
 		fi
+		# Try extraction-compatible native compression for every locally built
+		# release APK. Keep the ordinary aligned result if this optional pass
+		# is unsupported, fails, or does not reduce the final aligned size.
+		native_optimized=$(mktemp -p "$TEMP_DIR" apk-native.XXXXXX.apk)
+		rm -f "$native_optimized"
+		if optimize_zip "$optimized" "$native_optimized" --native-only; then
+			if ! cmp -s "$optimized" "$native_optimized"; then
+				local native_aligned
+				native_aligned=$(mktemp -p "$TEMP_DIR" apk-native-aligned.XXXXXX.apk)
+				rm -f "$native_aligned"
+				if op=$("$zipalign" -P 16 -f 4 "$native_optimized" "$native_aligned" 2>&1); then
+					if [ "$(wc -c < "$native_aligned")" -lt "$(wc -c < "$aligned")" ]; then
+						mv -f "$native_aligned" "$aligned"
+					fi
+				else
+					npr "Native compression alignment failed; retaining ordinary APK"
+				fi
+				rm -f "$native_aligned"
+			fi
+		else
+			npr "Native compression unavailable; retaining ordinary APK"
+		fi
+		rm -f "$native_optimized"
 		# Alignment padding can consume the compression gain.
 		if ! cmp -s "$input" "$optimized"; then
 			baseline=$(mktemp -p "$TEMP_DIR" apk-baseline.XXXXXX.apk)

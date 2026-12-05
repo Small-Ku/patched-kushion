@@ -250,15 +250,196 @@ def optimize(source: Path, target: Path, workers: int, aapt2: str | None = None)
         temp.unlink(missing_ok=True)
 
 
+def extraction_manifest(data):
+    """Change the explicit Android application boolean, not arbitrary strings.
+
+    Unsupported or missing attributes leave the APK unchanged. The resource
+    map and namespace must agree with android:extractNativeLibs.
+    """
+    require(len(data) >= 8 and struct.unpack_from("<HHI", data) == (3, 8, len(data)), "Invalid binary manifest")
+    strings = []
+    resource_ids = []
+    stack = []
+    matches = []
+    offset = 8
+    while offset < len(data):
+        kind, header, length = struct.unpack_from("<HHI", data, offset)
+        require(8 <= header <= length and offset + length <= len(data), "Invalid manifest chunk")
+        end = offset + length
+        if kind == 1:
+            require(not strings and header >= 28, "Invalid manifest string pool")
+            count, styles, flags, start, style_start = struct.unpack_from("<5I", data, offset + 8)
+            require(header + 4 * (count + styles) <= start <= length, "Invalid string pool bounds")
+            limit = offset + (style_start or length)
+            require(offset + start <= limit <= end, "Invalid string pool extent")
+            def read_length(pos, utf8):
+                width = 1 if utf8 else 2
+                require(pos + width <= limit, "Truncated string length")
+                value = int.from_bytes(data[pos:pos+width], "little")
+                pos += width
+                bit = 0x80 if utf8 else 0x8000
+                if value & bit:
+                    require(pos + width <= limit, "Truncated string length")
+                    value = ((value & (bit - 1)) << (8 * width)) | int.from_bytes(data[pos:pos+width], "little")
+                    pos += width
+                return value, pos
+            for index in range(count):
+                pos = offset + start + struct.unpack_from("<I", data, offset + header + index * 4)[0]
+                utf8 = bool(flags & 256)
+                size, pos = read_length(pos, utf8)
+                if utf8:
+                    size, pos = read_length(pos, True)
+                else:
+                    size *= 2
+                width = 1 if utf8 else 2
+                require(pos + size + width <= limit and data[pos+size:pos+size+width] == bytes(width), "Invalid string extent")
+                strings.append(data[pos:pos+size].decode("utf-8" if utf8 else "utf-16-le"))
+        elif kind == 0x180:
+            require(header == 8 and (length - header) % 4 == 0 and not resource_ids, "Invalid manifest resource map")
+            resource_ids = list(struct.unpack_from(f"<{(length-header)//4}I", data, offset + header))
+        elif kind == 0x102:
+            require(header == 16 and length >= 36, "Invalid manifest element")
+            ns, name, start, size, count = struct.unpack_from("<IIHHH", data, offset + 16)
+            require(name < len(strings) and start >= 20 and size == 20 and 16 + start + size * count <= length, "Invalid manifest attributes")
+            tag = strings[name]
+            if stack == ["manifest"] and tag == "application":
+                for index in range(count):
+                    pos = offset + 16 + start + size * index
+                    ans, an, raw, value_size, zero, typ, value = struct.unpack_from("<IIIHBBI", data, pos)
+                    require(an < len(strings), "Invalid manifest attribute name")
+                    if strings[an] != "extractNativeLibs":
+                        continue
+                    if not (ans < len(strings) and strings[ans] == "http://schemas.android.com/apk/res/android"):
+                        continue
+                    if not (an < len(resource_ids) and resource_ids[an] == 0x010104ea and raw == 0xffffffff and value_size == 8 and zero == 0 and typ == 0x12):
+                        return None
+                    matches.append((pos + 16, value))
+            stack.append(tag)
+        elif kind == 0x103:
+            require(header == 16 and length >= 24 and bool(stack), "Invalid manifest end element")
+            name = struct.unpack_from("<I", data, offset + 20)[0]
+            require(name < len(strings) and stack.pop() == strings[name], "Unbalanced manifest elements")
+        offset = end
+    require(not stack, "Unbalanced manifest")
+    if len(matches) != 1:
+        return None
+    pos, value = matches[0]
+    if value != 0:
+        return data
+    changed = bytearray(data)
+    struct.pack_into("<I", changed, pos, 0xffffffff)
+    return bytes(changed)
+
+
+def native_deflate(source: Path, target: Path):
+    """Convert stored native libraries only, retaining all other raw streams.
+
+    This changes installation behavior and is deliberately separate from the
+    lossless optimizer. Only pre-sign packaging inputs
+    without an APK signing block may enter.
+    """
+    source, target = source.resolve(), target.resolve()
+    require(source != target, "Source and target must differ")
+    data = source.read_bytes()
+    entries, ordered, central_offset, end = parse(data)
+    before = inventory(source)
+    by_index = {entry[0]: i for i, entry in enumerate(entries)}
+    names = [row[0] for row in before[1]]
+    # parse() rejects APK signing blocks. The pre-sign packaging input can
+    # retain stale JAR signature entries from the patcher after notice insertion;
+    # preserve them verbatim, just like the ordinary optimizer. Final apksigner
+    # replaces them using the existing package identity.
+    native = {e[0] for e in ordered if e[6] == zipfile.ZIP_STORED and re.fullmatch(r"lib/(?:arm64-v8a|armeabi-v7a|armeabi|x86|x86_64|mips|mips64|riscv64)/[^/]+\.so", names[by_index[e[0]]])}
+    manifest = next((e for e in entries if names[by_index[e[0]]] == "AndroidManifest.xml"), None)
+    require(manifest is not None, "APK has no AndroidManifest.xml")
+    changed = {}
+    if native:
+        with zipfile.ZipFile(source) as archive:
+            original = archive.read("AndroidManifest.xml")
+            replacement = extraction_manifest(original)
+            if replacement is not None:
+                for entry in ordered:
+                    if entry[0] not in native:
+                        continue
+                    raw = data[entry[3]:entry[3]+entry[7]]
+                    require(raw.startswith(b"\x7fELF"), "Native entry is not ELF")
+                    packed = zlib.compress(raw, 9, wbits=-15)
+                    if len(packed) < len(raw):
+                        changed[entry[0]] = (packed, 8, len(raw), entry[-1], None)
+                if changed and replacement != original:
+                    method = manifest[6]
+                    packed = zlib.compress(replacement, 9, wbits=-15) if method == 8 else replacement
+                    changed[manifest[0]] = (packed, method, len(replacement), zlib.crc32(replacement), hashlib.sha256(replacement).digest())
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".native-", dir=target.parent)
+    temp = Path(tmp)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            offsets = {}
+            pos = 0
+            for e in ordered:
+                c, _, offset, payload, finish, descriptor, method, packed_size, size, crc = e
+                out.write(data[pos:offset])
+                new_offset = out.tell()
+                if c not in changed:
+                    out.write(data[offset:finish])
+                else:
+                    packed, method, size, crc, digest = changed[c]
+                    header = bytearray(data[offset:payload])
+                    struct.pack_into("<H", header, 8, method)
+                    for field, value in ((14, crc), (18, len(packed)), (22, size)):
+                        if not header[6] & 8 or struct.unpack_from("<I", header, field)[0]:
+                            struct.pack_into("<I", header, field, value)
+                    out.write(header)
+                    out.write(packed)
+                    tail = bytearray(data[payload+packed_size:finish])
+                    if descriptor is not None:
+                        struct.pack_into("<III", tail, descriptor-(payload+packed_size), crc, len(packed), size)
+                    out.write(tail)
+                    packed_size = len(packed)
+                    index = by_index[c]
+                    expected = list(before[1][index])
+                    expected[1] = method
+                    expected[-3:-1] = [crc, size]
+                    if digest is not None:
+                        expected[-1] = digest
+                    before[1][index] = tuple(expected)
+                offsets[c] = (new_offset, method, packed_size, size, crc)
+                pos = finish
+            out.write(data[pos:central_offset])
+            new_central = out.tell()
+            for e in entries:
+                c, central_end = e[:2]
+                header = bytearray(data[c:central_end])
+                offset, method, packed_size, size, crc = offsets[c]
+                struct.pack_into("<H", header, 10, method)
+                struct.pack_into("<III", header, 16, crc, packed_size, size)
+                struct.pack_into("<I", header, 42, offset)
+                out.write(header)
+            trailer = bytearray(data[end:])
+            struct.pack_into("<II", trailer, 12, out.tell()-new_central, new_central)
+            out.write(trailer)
+        require(inventory(temp) == before, "Native compression changed unexpected ZIP contents or metadata")
+        require(temp.stat().st_size <= source.stat().st_size, "Native compression grew archive")
+        os.replace(temp, target)
+        print(f"Native compression: {len(set(changed) & native)} libraries converted; {source.stat().st_size-target.stat().st_size:,} bytes saved", flush=True)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("target", type=Path)
+    parser.add_argument("--native-only", action="store_true", help="Convert stored ELF libraries with extraction enabled")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--aapt2", help="Optimize PNG files referenced by drawable/mipmap resources using this aapt2")
     args = parser.parse_args()
     require(1 <= args.workers <= 16, "Invalid worker count")
-    optimize(args.source, args.target, args.workers, args.aapt2)
+    if args.native_only:
+        native_deflate(args.source, args.target)
+    else:
+        optimize(args.source, args.target, args.workers, args.aapt2)
 
 
 if __name__ == "__main__":
