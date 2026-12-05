@@ -251,7 +251,7 @@ include-built-releases = true
 version-limit = 3
 ```
 
-`include-built-releases` imports patched APKs from this repository's own GitHub Releases.
+`include-built-releases` imports patched APKs from this repository's own GitHub Releases. Release state identifies APKs by package name, version and immutable asset ID/digest; historical state without a package name uses the configuration at the release tag or verified APK identity. App display names and filename prefixes are not part of the package identity. Verified identity hints for incomplete historical metadata are kept by immutable digest in the existing provenance and pruned with the eligible inventory; selected APKs still undergo normal verification.
 `version-limit` is the maximum number of distinct verified APK version names retained per app. Release discovery is not limited to a shared recent-release window. External apps may override `version-limit`; the newest eligible stable version is included within that limit.
 External release apps are discovered from `[apps.*.release]`; they are not duplicated under `[fdroid]`.
 

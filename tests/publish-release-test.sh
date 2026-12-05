@@ -36,7 +36,7 @@ cat > "$tmp/plan.json" <<'JSON'
 {
   "schemaVersion":1,"repository":"example/patched-kushion","generation":"gen1","releaseTag":"7",
   "desired":[
-    {"key":"a--universal--apk","target":"A","arch":"universal","mode":"apk","inputId":"input-a","optional":false},
+    {"key":"a--universal--apk","target":"A","arch":"universal","mode":"apk","packageName":"com.example.alpha","inputId":"input-a","optional":false},
     {"key":"b--x86--apk","target":"B","arch":"x86","mode":"apk","inputId":"input-b","optional":true}
   ],
   "matrix":[]
@@ -66,6 +66,8 @@ PATH="$tmp/bin:$PATH" FAKE_GH_STATE="$tmp/fake/state.json" python3 "$root/script
 python3 - "$tmp/out1/published-assets.json" <<'PY_OVERSIZE'
 import json, sys
 asset=json.load(open(sys.argv[1],encoding='utf-8'))['assets'][0]
+assert asset['packageName']=='com.example.alpha', asset
+assert len(asset['sha256'])==64, asset
 assert asset['fdroidDecision']=='excluded-oversize', asset
 assert asset['fdroidEligibility'] is False, asset
 assert asset['apkComposition']['categories']['nativeLibraries']['compressedBytes']==14, asset
@@ -75,6 +77,8 @@ PY_OVERSIZE
 [ "$(jq -r .complete "$tmp/out1/build-state.json")" = true ]
 [ "$(jq '.variants|length' "$tmp/out1/build-state.json")" -eq 1 ]
 [ "$(jq -r '.variants["a--universal--apk"].inputId' "$tmp/out1/build-state.json")" = input-a ]
+[ "$(jq -r '.variants["a--universal--apk"].packageName' "$tmp/out1/build-state.json")" = com.example.alpha ]
+[ "$(jq -r '.artifactsByInputId["input-a"].packageName' "$tmp/out1/build-state.json")" = com.example.alpha ]
 [ "$(jq -r '.unavailable["b--x86--apk"].reason' "$tmp/out1/build-state.json")" = 'stock x86 unavailable' ]
 [ "$(jq -r .complete "$tmp/out1/publication-status.json")" = true ]
 [ "$(jq -r .publishedAssetCount "$tmp/out1/publication-status.json")" -eq 1 ]
