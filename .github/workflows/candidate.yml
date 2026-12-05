@@ -1,0 +1,91 @@
+name: Build Ranked Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      parent_run_id:
+        required: true
+        type: string
+      parent_attempt:
+        required: true
+        type: string
+      target_key:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      variant_keys:
+        required: true
+        type: string
+      plan_digest:
+        required: true
+        type: string
+      graph_digest:
+        required: true
+        type: string
+      force_build:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    if: github.actor == 'github-actions[bot]' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    outputs:
+      target: ${{ steps.prepare.outputs.target }}
+      arches: ${{ steps.prepare.outputs.arches }}
+      release_tag: ${{ steps.prepare.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: variant-build-plan
+          path: parent-plan
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.parent_run_id }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ inputs.parent_attempt }}
+          path: parent-ranking
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.parent_run_id }}
+      - name: Verify Parent and Select Exact Candidate
+        id: prepare
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_KEY: ${{ inputs.target_key }}
+          VERSION: ${{ inputs.version }}
+          VARIANT_KEYS: ${{ inputs.variant_keys }}
+          PLAN_DIGEST: ${{ inputs.plan_digest }}
+          GRAPH_DIGEST: ${{ inputs.graph_digest }}
+          PARENT_RUN: ${{ inputs.parent_run_id }}
+          PARENT_ATTEMPT: ${{ inputs.parent_attempt }}
+        run: |
+          python3 scripts/ranked_controller.py prepare \
+            --plan parent-plan/build-plan.json --graph parent-ranking/source-graph.json \
+            --target-key "$TARGET_KEY" --version "$VERSION" --variant-keys "$VARIANT_KEYS" \
+            --plan-digest "$PLAN_DIGEST" --graph-digest "$GRAPH_DIGEST" \
+            --parent-run-id "$PARENT_RUN" --parent-attempt "$PARENT_ATTEMPT" --output "$GITHUB_OUTPUT"
+  build:
+    needs: prepare
+    uses: ./.github/workflows/build.yml
+    with:
+      target: ${{ needs.prepare.outputs.target }}
+      target_key: ${{ inputs.target_key }}
+      version: ${{ inputs.version }}
+      arches: ${{ needs.prepare.outputs.arches }}
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
+      parent_run_id: ${{ inputs.parent_run_id }}
+      parent_attempt: ${{ inputs.parent_attempt }}
+      graph_digest: ${{ inputs.graph_digest }}
+      force_build: ${{ inputs.force_build }}
+    secrets: inherit

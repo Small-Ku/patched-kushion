@@ -27,6 +27,8 @@ def version_key(version: str) -> str:
 
 
 def candidate_rows(graph: dict[str, Any], arches: list[Any] | None = None) -> list[dict[str, Any]]:
+    if graph.get("executionPolicy") == "ranked":
+        raise ValueError("ranked graphs must use next-wave, not bulk fan-out")
     rows_by_version = {
         str(row.get("version")): row
         for row in graph.get("versions", [])
@@ -82,7 +84,7 @@ def variant_for_version(variant: dict[str, Any], version: str, compatibility: st
     candidates = variant.get("candidateInputIds")
     input_id = str(candidates.get(version, "")) if isinstance(candidates, dict) else ""
     if not input_id:
-        if compatibility != "forward-probe" or int(variant.get("forwardProbeLimit", 0) or 0) <= 0:
+        if compatibility != "forward-probe" or variant.get("forwardCompatibility", False) is not True:
             raise SystemExit(f"{variant.get('key')}: version {version!r} is outside the allowed compatibility fan-out")
         base = str(variant.get("inputBase", ""))
         if not base:
@@ -162,6 +164,129 @@ def collect(graph: dict[str, Any], statuses_root: Path, arches: list[Any], *, pr
     return result, reused
 
 
+def candidate_rejected(row: dict[str, Any]) -> bool:
+    """Advance only after an explicit candidate-specific rejection.
+
+    A generic unavailable input may be a provider outage. It is not proof of
+    ABI/version incompatibility and must not trigger an unbounded scan.
+    """
+    status = row.get("status")
+    if (status == "failed" and row.get("failed") is not True) or (status == "skipped" and row.get("skipped") is not True):
+        return False
+    if row.get("reused") is True or (row.get("failed") is True and row.get("skipped") is True):
+        return False
+    return (row.get("failureClass"), row.get("category")) in {
+        ("compatibility", "patch-incompatible"),
+        ("source", "wrong-abi"),
+        ("source", "version-mismatch"),
+        ("input", "wrong-abi"),
+        ("input", "version-mismatch"),
+    }
+
+
+def exact_reuse(variant: dict[str, Any]) -> bool:
+    reuse = variant.get("reuse")
+    return (isinstance(reuse, dict) and reuse.get("inputId") == variant["inputId"]
+            and reuse.get("version") == variant["selectedVersion"]
+            and isinstance(reuse.get("assetId"), int) and reuse["assetId"] > 0
+            and bool(reuse.get("assetName"))
+            and bool(re.fullmatch(r"[0-9a-fA-F]{64}", str(reuse.get("sha256", "")))))
+
+
+def next_ranked_wave(
+    graph: dict[str, Any], arches: list[dict[str, Any]],
+    results: dict[str, tuple[dict[str, Any], Path | None]],
+    *, target: str, attempted: set[str] | None = None,
+) -> dict[str, Any]:
+    """Select one remaining candidate per variant, grouping Source by version.
+
+    Results must have been loaded through the existing digest-checked result
+    loader. This planner neither invokes the pipeline nor publishes artifacts.
+    All failures are scoped to this execution; no negative cache is written.
+    """
+    ranking = graph.get("abiVersionRanking")
+    if graph.get("executionPolicy") != "ranked" or not isinstance(ranking, dict):
+        raise ValueError("missing per-ABI version ranking")
+    graph_versions = {row["version"]: row["compatibility"] for row in graph["versions"]}
+    attempted = attempted or set()
+    grouped: dict[str, dict[str, dict[str, Any]]] = {}
+    compatibility: dict[str, str] = {}
+    dispositions = []
+    reused = []
+    for branch in arches:
+        arch = branch["arch"]
+        candidates = ranking.get(arch)
+        if not isinstance(candidates, list) or not candidates:
+            raise ValueError(f"missing version ranking for {arch}")
+        for variant in branch["variants"]:
+            if variant.get("target", target) != target or variant.get("arch", arch) != arch:
+                raise ValueError("variant does not belong to this target/ABI")
+            disposition = {"variantKey": variant["key"], "arch": arch, "mode": variant["mode"]}
+            if len({row["version"] for row in candidates}) != len(candidates):
+                raise ValueError(f"duplicate ranked candidate for {arch}")
+            for index, candidate in enumerate(candidates):
+                version = candidate["version"]
+                kind = candidate["compatibility"]
+                if graph_versions.get(version) != kind:
+                    raise ValueError(f"ranked version outside source graph: {version}")
+                expanded = variant_for_version(variant, version, kind, version_key(version), arch, index)
+                result_key = expanded["resultKey"]
+                identity = {"key": result_key, "variantKey": variant["key"], "inputId": expanded["inputId"],
+                            "target": target, "arch": arch, "mode": variant["mode"], "version": version}
+                if result_key in results:
+                    row, asset = results[result_key]
+                    if row.get("schemaVersion") != 1 or any(row.get(k) != v for k, v in identity.items()):
+                        raise ValueError(f"result identity mismatch: {result_key}")
+                    status = row.get("status")
+                    if status == "ready" and asset is not None and row.get("failed") is not True and row.get("skipped") is not True and row.get("reused") is not True:
+                        disposition.update(status="ready", version=version)
+                        break
+                    if status == "reused" and row.get("reused") is True and exact_reuse(expanded):
+                        reuse = expanded["reuse"]
+                        if row.get("sourceAssetId") != reuse["assetId"] or row.get("assetName") != reuse["assetName"] or str(row.get("sha256", "")).upper() != str(reuse["sha256"]).upper():
+                            raise ValueError(f"reused asset identity mismatch: {result_key}")
+                        disposition.update(status="ready", version=version)
+                        break
+                    if status in {"failed", "skipped"} and candidate_rejected(row):
+                        continue
+                    disposition.update(status="blocked", version=version, reason="non-candidate-specific or invalid result")
+                    break
+                if result_key in attempted:
+                    disposition.update(status="blocked", version=version, reason="attempt produced no result")
+                    break
+                if exact_reuse(expanded):
+                    reused.append({"target": target, "version": version, "arch": arch, "variant": expanded})
+                    disposition.update(status="reuse", version=version)
+                    break
+                if version in compatibility and compatibility[version] != kind:
+                    raise ValueError(f"inconsistent compatibility for {version}")
+                compatibility[version] = kind
+                # Invalid ledger metadata must not be recovered by downstream
+                # calls to variant_for_version on the selected branch.
+                expanded["reuse"] = None
+                expanded["reuseByInputId"] = {k: v for k, v in (expanded.get("reuseByInputId") or {}).items() if k != expanded["inputId"]}
+                branches = grouped.setdefault(version, {})
+                # A failed acquisition for this version cannot veto another
+                # ABI's candidate. Required/optional publication flags remain
+                # unchanged; source acquisition is best effort for this wave.
+                priority = branch.get("sourcePriority", "required")
+                selected = branches.setdefault(arch, {**branch, "sourcePriority": "desired" if priority == "required" else priority, "variants": []})
+                selected["variants"].append(expanded)
+                disposition.update(status="pending", version=version)
+                break
+            else:
+                disposition.update(status="exhausted")
+            dispositions.append(disposition)
+    source = []
+    for version, branches in grouped.items():
+        selected_arches = list(branches.values())
+        one = {"versionTraversal": [version], "versions": [{"version": version, "compatibility": compatibility[version]}]}
+        candidate = candidate_rows(one, selected_arches)[0]
+        candidate["traversalIndex"] = graph["versionTraversal"].index(version)
+        source.append({**candidate, "allReusable": False, "arches": selected_arches})
+    return {"source": source, "reused": reused, "dispositions": dispositions}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="command", required=True)
@@ -178,11 +303,26 @@ def main() -> None:
     xp.add_argument("--prune-reuse", action="store_true")
     xp.add_argument("--reuse-output", type=Path)
     xp.add_argument("--target", default="")
+    wp = sub.add_parser("next-wave")
+    wp.add_argument("--graph", type=Path, required=True)
+    wp.add_argument("--arches-json", required=True)
+    wp.add_argument("--results-root", type=Path, required=True)
+    wp.add_argument("--attempted-json", default="[]")
+    wp.add_argument("--target", required=True)
     args = ap.parse_args()
 
     graph = load(args.graph)
     if not isinstance(graph, dict) or graph.get("kind") != "source-acquisition-dag":
         raise SystemExit("invalid source acquisition DAG")
+    if args.command == "next-wave":
+        from publish_release import load_results
+        arches = json.loads(args.arches_json)
+        attempted = json.loads(args.attempted_json)
+        if not isinstance(arches, list) or not isinstance(attempted, list) or not all(isinstance(key, str) for key in attempted):
+            raise SystemExit("invalid ranked execution input")
+        wave = next_ranked_wave(graph, arches, load_results(args.results_root), target=args.target, attempted=set(attempted))
+        print(json.dumps(wave, separators=(",", ":")))
+        return
     if args.command == "candidates":
         arches = None
         if args.arches_json:

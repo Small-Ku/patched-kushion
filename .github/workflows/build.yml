@@ -9,9 +9,6 @@ on:
       version:
         required: true
         type: string
-      versions:
-        required: true
-        type: string
       target_key:
         required: true
         type: string
@@ -21,10 +18,15 @@ on:
       release_tag:
         required: true
         type: string
-      forward_compatibility_probes:
-        required: false
-        type: number
-        default: 0
+      parent_run_id:
+        required: true
+        type: string
+      parent_attempt:
+        required: true
+        type: string
+      graph_digest:
+        required: true
+        type: string
       force_build:
         required: false
         type: boolean
@@ -60,20 +62,19 @@ jobs:
           restore-keys: |
             patched-kushion-tools-v1-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Discover Source DAG
+      - name: Download Parent Source Ranking
+        uses: actions/download-artifact@v8
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ inputs.parent_attempt }}
+          path: parent-ranking
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.parent_run_id }}
+
+      - name: Project Exact Source DAG
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          BUILD_TARGET: ${{ inputs.target }}
-          BUILD_VERSION: ${{ inputs.version }}
-          BUILD_SOURCE_VERSIONS_JSON: ${{ inputs.versions }}
-          BUILD_SOURCE_ONLY: "true"
-          BUILD_SOURCE_DISCOVERY_ONLY: "true"
-          BUILD_FORWARD_COMPATIBILITY_PROBES: ${{ inputs.forward_compatibility_probes }}
-          BUILD_MODE: apk
-          BUILD_SOURCE_OUTPUT_DIR: source-discovery
-          BUILD_SOURCE_ARCHES_JSON: ${{ inputs.arches }}
-        run: ./build.sh config.toml
+          VERSION: ${{ inputs.version }}
+          GRAPH_DIGEST: ${{ inputs.graph_digest }}
+        run: python3 scripts/ranked_controller.py project --graph parent-ranking/source-graph.json --graph-digest "$GRAPH_DIGEST" --version "$VERSION" --output source-discovery/source-graph.json
 
       - name: Expand Version Nodes
         id: candidates
@@ -228,14 +229,16 @@ jobs:
           category=""
           reason=""
           diagnostics='{}'
-          if [ "$ready" != true ]; then
+          if [ "$ready" != true ] || [ -s source-result/acquisition.log ]; then
             python scripts/build_diagnostics.py source \
               --log source-result/acquisition.log \
               --exit-code "${ACQUISITION_EXIT_CODE:-}" \
               --json source-result/failure-diagnostics.json >/dev/null
             diagnostics=$(cat source-result/failure-diagnostics.json)
-            category=$(jq -r '.category // "source-unavailable"' source-result/failure-diagnostics.json)
-            reason=$(jq -r '.reason // "source acquisition failed"' source-result/failure-diagnostics.json)
+            if [ "$ready" != true ]; then
+              category=$(jq -r '.category // "source-unavailable"' source-result/failure-diagnostics.json)
+              reason=$(jq -r '.reason // "source acquisition failed"' source-result/failure-diagnostics.json)
+            fi
           fi
           jq -n \
             --arg target '${{ inputs.target }}' \
@@ -255,6 +258,13 @@ jobs:
             > source-result/source-status.json
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           echo "strategy=$strategy" >> "$GITHUB_OUTPUT"
+          # Missing ABI branches must be rediscovered, not sealed into a reusable
+          # whole-source cache hit. Successful Stock caches remain independent.
+          cacheable=false
+          if [ "$ready" = true ] && [ -s source-result/source.json ] && jq -e '((.coverage.missingRequired // []) + (.coverage.missingDesired // []) + (.coverage.missingOptional // [])) | length == 0' source-result/source.json >/dev/null; then
+            cacheable=true
+          fi
+          echo "cacheable=$cacheable" >> "$GITHUB_OUTPUT"
 
       - name: Summarize Source Candidate
         if: always()
@@ -265,18 +275,18 @@ jobs:
           python scripts/ci_summary.py "${args[@]}"
 
       - name: Time Source Cache Save
-        if: steps.status.outputs.ready == 'true' && matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true' && steps.acquisition.outputs.exit_code == '0'
+        if: steps.status.outputs.cacheable == 'true' && matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true' && steps.acquisition.outputs.exit_code == '0'
         run: python3 scripts/cache_metrics.py start --clock .source-save.clock
 
       - name: Save Acquired Source Cache
-        if: steps.status.outputs.ready == 'true' && matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true' && steps.acquisition.outputs.exit_code == '0'
+        if: steps.status.outputs.cacheable == 'true' && matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true' && steps.acquisition.outputs.exit_code == '0'
         uses: actions/cache/save@v6
         with:
           path: source-result
           key: patched-kushion-source-v3-${{ inputs.target_key }}-${{ matrix.candidate.sourceCacheKey }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}
 
       - name: Record Source Cache Save
-        if: steps.status.outputs.ready == 'true' && matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true' && steps.acquisition.outputs.exit_code == '0'
+        if: steps.status.outputs.cacheable == 'true' && matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true' && steps.acquisition.outputs.exit_code == '0'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/cache_metrics.py record --clock .source-save.clock --root source-result --report source-cache-metrics.json --stage source --operation save --key 'patched-kushion-source-v3-${{ inputs.target_key }}-${{ matrix.candidate.sourceCacheKey }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}'
@@ -499,6 +509,7 @@ jobs:
       variants: ${{ toJSON(matrix.entry.branch.variants) }}
       release_tag: ${{ inputs.release_tag }}
       optional: ${{ matrix.entry.branch.optional }}
+      parent_run_id: ${{ inputs.parent_run_id }}
       source_key: ${{ matrix.entry.sourceKey }}
       source_cache_key: ${{ matrix.entry.sourceCacheKey }}
       stock_policy_hash: ${{ matrix.entry.branch.stockPolicyHash }}

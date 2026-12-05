@@ -6,7 +6,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/graph.json" <<'JSON'
 {"kind":"source-acquisition-dag","versionTraversal":["2.0"],"versions":[{"version":"2.0","compatibility":"declared"}]}
 JSON
-arches='[{"key":"fixture--arm64-v8a","arch":"arm64-v8a","optional":false,"sourcePriority":"required","stockPolicyHash":"stock-policy","variants":[{"key":"fixture--arm64-v8a--apk","mode":"apk","candidateInputIds":{"2.0":"known"},"inputBase":"base","forwardProbeLimit":0,"reuseByInputId":{},"optional":false,"sourcePriority":"required","sourcePolicyHash":"source-policy","patchProfileHash":"profile","patchAssetHash":"asset"}]}]'
+arches='[{"key":"fixture--arm64-v8a","arch":"arm64-v8a","optional":false,"sourcePriority":"required","stockPolicyHash":"stock-policy","variants":[{"key":"fixture--arm64-v8a--apk","mode":"apk","candidateInputIds":{"2.0":"known"},"inputBase":"base","forwardCompatibility":false,"reuseByInputId":{},"optional":false,"sourcePriority":"required","sourcePolicyHash":"source-policy","patchProfileHash":"profile","patchAssetHash":"asset"}]}]'
 candidates=$(scripts/version_fanout.py candidates --graph "$tmp/graph.json" --arches-json "$arches")
 source_cache=$(jq -r '.[0].sourceCacheKey' <<<"$candidates")
 version_key=$(jq -r '.[0].versionKey' <<<"$candidates")

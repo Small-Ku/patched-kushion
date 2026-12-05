@@ -67,14 +67,14 @@ discover_stock_source_graph pkg \
 [ "$(jq -r '.versionTraversal | join(",")' "$tmp/runtime-graph.json")" = '2.0,1.0' ]
 
 
-# Forward compatibility probing is bounded and explicitly distinguished from
+# Forward compatibility ranking is explicitly distinguished from
 # patch-declared compatibility. Provider-advertised newer stock versions become
 # independent DAG nodes rather than replacing the known-good boundary.
 python3 scripts/source_graph.py \
   --observations "$tmp/observations.json" \
   --versions-json '["2.0","1.0"]' \
   --arches-json '[{"arch":"arm64-v8a","sourcePriority":"required"}]' \
-  --forward-probe-limit 2 \
+  --ranked --include-forward \
   --output "$tmp/forward-graph.json" >/dev/null
 [ "$(jq -r '.forwardProbeVersions | join(",")' "$tmp/forward-graph.json")" = '' ]
 
@@ -88,12 +88,37 @@ python3 scripts/source_graph.py \
   --observations "$tmp/forward-observations.json" \
   --versions-json '["2.0","1.0"]' \
   --arches-json '[{"arch":"arm64-v8a","sourcePriority":"required"}]' \
-  --forward-probe-limit 2 \
+  --ranked --include-forward \
   --output "$tmp/forward-graph.json" >/dev/null
 [ "$(jq -r '.forwardProbeVersions | join(",")' "$tmp/forward-graph.json")" = '4.0,3.0' ]
 [ "$(jq -r '.versionTraversal | join(",")' "$tmp/forward-graph.json")" = '4.0,3.0,2.0,1.0' ]
 [ "$(jq -r '.versions[] | select(.version=="4.0") | .compatibility' "$tmp/forward-graph.json")" = forward-probe ]
 [ "$(jq -r '.versions[] | select(.version=="2.0") | .compatibility' "$tmp/forward-graph.json")" = declared ]
+
+# Discovery ABI hints distinguish explicit inventories from incomplete rows.
+cat > "$tmp/abi-history.json" <<'JSON'
+{"version_list":[
+ {"version_name":"4.0","native_code":["arm64-v8a","armeabi-v7a","x86","x86_64"],"asset":{"type":"APK","url":"https://example.invalid/fat.apk"}},
+ {"version_name":"3.0","native_code":["arm64-v8a","armeabi-v7a"],"asset":{"type":"APK","url":"https://example.invalid/fat2.apk"}},
+ {"version_name":"2.5","native_code":["arm64-v8a","armeabi-v7a"],"asset":{"type":"XAPK","url":"https://example.invalid/arm.xapk"}},
+ {"version_name":"2.5","native_code":["x86_64"],"asset":{"type":"APK","url":"https://example.invalid/x64.apk"}},
+ {"version_name":"3.0","native_code":["universal"],"asset":{"type":"APK","url":"https://example.invalid/unknown.apk"}},
+ {"version_name":"3.0","native_code":["x86"],"asset":{"type":"XAPK"}}
+]}
+JSON
+get_apkpure_resp() { __APKPURE_RESP__=$(cat "$tmp/abi-history.json"); }
+get_apkpure_vers() { python3 scripts/apkpure_inventory.py versions --json - <<<"$__APKPURE_RESP__"; }
+source_discovery_provider apkpure pkg "$tmp/abi-observation.json"
+jq -e '.abiCoverage == {"2.5":["arm-v7a","arm64-v8a","x86_64"]} and .abiCoverageCompleteVersions == ["2.5","4.0"]' "$tmp/abi-observation.json" >/dev/null
+jq -s '.' "$tmp/abi-observation.json" > "$tmp/abi-observations.json"
+python3 scripts/source_graph.py \
+  --observations "$tmp/abi-observations.json" \
+  --versions-json '["2.0","1.0"]' \
+  --arches-json '["universal","arm64-v8a","arm-v7a","x86_64"]' \
+  --ranked --include-forward --output "$tmp/abi-graph.json" >/dev/null
+jq -e '.executionPolicy == "ranked" and .forwardProbeVersions == ["4.0","3.0","2.5"] and .abiVersionRanking["arm64-v8a"][0].version == "3.0" and .abiVersionRanking["arm64-v8a"][1].version == "2.5" and .abiVersionRanking["arm64-v8a"][-1].version == "4.0" and .declaredVersions == ["2.0","1.0"]' "$tmp/abi-graph.json" >/dev/null
+# Restore the discovery stub used by the following traversal fixture.
+get_apkpure_resp() { printf 'apkpure\n' >> "$tmp/probes"; return 0; }
 
 echo 'source graph test passed'
 

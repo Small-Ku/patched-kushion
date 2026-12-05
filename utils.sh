@@ -1752,7 +1752,7 @@ inherit_prepared_source_verification() {
 }
 
 source_discovery_provider() {
-	local source_name=$1 locator=$2 output=$3 versions status=unavailable version_opaque=false
+	local source_name=$1 locator=$2 output=$3 versions status=unavailable version_opaque=false abi_inventory='{"coverage":{},"completeVersions":[]}'
 	(
 		set +e
 		__AAV__=true
@@ -1761,6 +1761,9 @@ source_discovery_provider() {
 			versions=$("get_${source_name}_vers" 2>/dev/null || :)
 		else
 			versions=""
+		fi
+		if [ "$status" = ready ] && [ "$source_name" = apkpure ] && [ -n "${__APKPURE_RESP__:-}" ]; then
+			abi_inventory=$(python3 "$CWD/scripts/apkpure_inventory.py" abi-coverage --json - <<<"$__APKPURE_RESP__") || abi_inventory='{"coverage":{},"completeVersions":[]}'
 		fi
 		local versions_json
 		versions_json=$(printf '%s\n' "$versions" | awk 'NF' | jq -Rsc 'split("\n") | map(select(length > 0) | sub("^v"; "")) | unique')
@@ -1774,7 +1777,8 @@ source_discovery_provider() {
 			--arg provenanceDomain "$(source_provenance_domain "$source_name" "$locator")" \
 			--argjson versions "$versions_json" \
 			--argjson versionOpaque "$version_opaque" \
-			'{schemaVersion:1,source:$source,configured:true,status:$status,versions:$versions,versionOpaque:$versionOpaque,provenanceFamily:$provenanceFamily,provenanceDomain:$provenanceDomain}' \
+			--argjson abiInventory "$abi_inventory" \
+			'{schemaVersion:1,source:$source,configured:true,status:$status,versions:$versions,versionOpaque:$versionOpaque,provenanceFamily:$provenanceFamily,provenanceDomain:$provenanceDomain,abiCoverage:$abiInventory.coverage,abiCoverageCompleteVersions:$abiInventory.completeVersions}' \
 			>"$output"
 	) || {
 		jq -n --arg source "$source_name" '{schemaVersion:1,source:$source,configured:true,status:"unavailable",versions:[],versionOpaque:false}' >"$output"
@@ -1785,7 +1789,14 @@ source_discovery_provider() {
 # resulting graph is the source policy: provider arrays are merely discovery
 # adapters and never act as an implicit first-success fallback order.
 discover_stock_source_graph() {
-	local pkg_name=$1 arches_json=$2 versions_json=$3 output=$4 forward_probe_limit=${5:-0}
+	local pkg_name=$1 arches_json=$2 versions_json=$3 output=$4 discovery_mode=${5:-exact}
+	local graph_flags=()
+	case "$discovery_mode" in
+		exact) ;;
+		ranked) graph_flags+=(--ranked) ;;
+		ranked-forward) graph_flags+=(--ranked --include-forward) ;;
+		*) epr "Invalid source discovery mode"; return 1 ;;
+	esac
 	local discovery_dir="$TEMP_DIR/source-discovery" source_name locator pid failed=0
 	local pids=()
 	rm -rf "$discovery_dir"; mkdir -p "$discovery_dir"
@@ -1809,14 +1820,16 @@ discover_stock_source_graph() {
 		--observations "$discovery_dir/observations.json" \
 		--versions-json "$versions_json" \
 		--arches-json "$arches_json" \
-		--forward-probe-limit "$forward_probe_limit" \
+		"${graph_flags[@]}" \
 		--output "$output" >/dev/null || return 1
 	jq -e '.kind == "source-acquisition-dag" and (.providers | length) > 0 and (.versionTraversal | length) > 0' "$output" >/dev/null || return 1
 }
 
 
 discover_stock_source_candidates() {
-	local pkg_name=$1 arches_json=$2 versions_json=$3 forward_probe_limit=${4:-0} out=${BUILD_SOURCE_OUTPUT_DIR:-}
+	local pkg_name=$1 arches_json=$2 versions_json=$3 forward_compatibility=${4:-false} out=${BUILD_SOURCE_OUTPUT_DIR:-}
+	local discovery_mode=ranked
+	[ "$forward_compatibility" != true ] || discovery_mode=ranked-forward
 	local graph
 	[ -n "$out" ] || { epr "BUILD_SOURCE_OUTPUT_DIR is required for source discovery"; return 1; }
 	if ! jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length > 0)' >/dev/null <<<"$versions_json"; then
@@ -1826,7 +1839,7 @@ discover_stock_source_candidates() {
 	rm -rf "$out"; mkdir -p "$out"
 	graph="$out/source-graph.json"
 	pr "Discovering source DAG candidates without downloading stock payloads"
-	discover_stock_source_graph "$pkg_name" "$arches_json" "$versions_json" "$graph" "$forward_probe_limit" || return 1
+	discover_stock_source_graph "$pkg_name" "$arches_json" "$versions_json" "$graph" "$discovery_mode" || return 1
 	jq '{schemaVersion:1,status:"ready",declaredVersions,forwardProbeVersions,candidateVersions,versionTraversal,providers}' "$graph" >"$out/source-discovery.json" || return 1
 	pr "Source DAG candidates: $(jq -r '.versionTraversal | join(" -> ")' "$graph")"
 }
@@ -4052,7 +4065,7 @@ build_app() {
 		local source_versions_json=${BUILD_SOURCE_VERSIONS_JSON:-}
 		if [ -z "$source_versions_json" ]; then source_versions_json=$(jq -cn --arg version "$version" '[ $version ]'); fi
 		if [ "${BUILD_SOURCE_DISCOVERY_ONLY:-false}" = true ]; then
-			discover_stock_source_candidates "$pkg_name" "$source_arches_json" "$source_versions_json" "${BUILD_FORWARD_COMPATIBILITY_PROBES:-0}"
+			discover_stock_source_candidates "$pkg_name" "$source_arches_json" "$source_versions_json" "${BUILD_FORWARD_COMPATIBILITY:-false}"
 		else
 			prepare_stock_source_candidates "$pkg_name" "${args[dpi]}" "$source_arches_json" "$source_versions_json"
 		fi

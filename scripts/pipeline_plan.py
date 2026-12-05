@@ -102,7 +102,7 @@ def variant_input_id(item: dict[str, Any], version: str) -> str | None:
     if isinstance(candidates, dict) and candidates.get(version):
         return str(candidates[version])
     base = str(item.get("inputBase", ""))
-    if not base or int(item.get("forwardProbeLimit", 0) or 0) <= 0:
+    if not base or not item.get("forwardCompatibility", False):
         return None
     return sha_json({"base": base, "version": version, "arch": item["arch"], "mode": item["mode"]})
 
@@ -553,10 +553,6 @@ def main() -> None:
     default_patches_ver = str(global_cfg.get("patches-version", "latest"))
     default_cli_src = str(global_cfg.get("cli-source", "MorpheApp/morphe-desktop"))
     default_cli_ver = str(global_cfg.get("cli-version", "latest"))
-    default_forward_probes = int(global_cfg.get("forward-compatibility-probes", 0) or 0)
-    if default_forward_probes < 0 or default_forward_probes > 8:
-        die("build.forward-compatibility-probes must be between 0 and 8")
-
     # Hash the working-tree bytes of tracked builder inputs, not generated
     # bytecode, downloaded tools or unrelated app/F-Droid configuration.
     tracked = subprocess.check_output([
@@ -628,16 +624,7 @@ def main() -> None:
             block_target(target, f"publish-consistency must be variant, target, or global (got {publish_consistency!r})")
             continue
         version_mode = str(target_cfg.get("version", "auto"))
-        try:
-            forward_probe_limit = int(target_cfg.get("forward-compatibility-probes", default_forward_probes) or 0)
-        except (TypeError, ValueError):
-            block_target(target, "forward-compatibility-probes must be an integer between 0 and 8", versionMode=version_mode)
-            continue
-        if forward_probe_limit < 0 or forward_probe_limit > 8:
-            block_target(target, "forward-compatibility-probes must be between 0 and 8", versionMode=version_mode)
-            continue
-        if version_mode != "auto":
-            forward_probe_limit = 0
+        forward_compatibility = version_mode == "auto"
         patches_src = str(target_cfg.get("patches-source", default_patches_src))
         patches_ver = str(target_cfg.get("patches-version", default_patches_ver))
         cli_src = str(target_cfg.get("cli-source", default_cli_src))
@@ -686,7 +673,7 @@ def main() -> None:
             "target": target,
             "version": selected_version,
             "versionCandidates": version_candidates,
-            "forwardProbeLimit": forward_probe_limit,
+            "forwardCompatibility": forward_compatibility,
             "configuredArches": configured_arches,
             "availableArches": arches,
             "optionalArches": [arch for arch in arches if arch in optional_arches],
@@ -749,7 +736,7 @@ def main() -> None:
                     "inputBase": mode_input_base,
                     "inputId": input_id,
                     "packagingProfile": packaging_profile,
-                    "forwardProbeLimit": forward_probe_limit,
+                    "forwardCompatibility": forward_compatibility,
                     "optional": arch in optional_arches,
                     "sourcePriority": "desired" if arch in optional_arches else "required",
                     "sourcePolicyHash": source_policy,
@@ -808,10 +795,10 @@ def main() -> None:
         # current patch set can handle. Exact previously published inputs are
         # carried into the fan-out as reuse entries, so discovery does not imply
         # rebuilding them.
-        if args.force or not satisfied or int(item.get("forwardProbeLimit", 0)) > 0:
+        if args.force or not satisfied or item.get("forwardCompatibility", False):
             row = {k: item[k] for k in (
                 "key", "target", "arch", "mode", "version", "versionCandidates",
-                "candidateInputIds", "inputBase", "inputId", "packagingProfile", "forwardProbeLimit",
+                "candidateInputIds", "inputBase", "inputId", "packagingProfile", "forwardCompatibility",
                 "optional", "sourcePriority", "sourcePolicyHash", "stockPolicyHash", "patchProfileHash", "patchAssetHash", "kushionPatches"
             )}
             row["reuseByInputId"] = {}
@@ -860,7 +847,7 @@ def main() -> None:
             "target": item["target"],
             "version": item["version"],
             "versions": item["versionCandidates"],
-            "forwardProbeLimit": item["forwardProbeLimit"],
+            "forwardCompatibility": item["forwardCompatibility"],
             "arches": {},
         })
         arch_key = f"{target_key}--{item['arch']}"
@@ -880,7 +867,7 @@ def main() -> None:
             "inputBase": item["inputBase"],
             "packagingProfile": item["packagingProfile"],
             "reuseByInputId": item.get("reuseByInputId", {}),
-            "forwardProbeLimit": item["forwardProbeLimit"],
+            "forwardCompatibility": item["forwardCompatibility"],
             "optional": item["optional"],
             "sourcePriority": item["sourcePriority"],
             "sourcePolicyHash": item["sourcePolicyHash"],
@@ -901,7 +888,7 @@ def main() -> None:
             "target": branch["target"],
             "version": branch["version"],
             "versions": branch["versions"],
-            "forwardProbeLimit": branch["forwardProbeLimit"],
+            "forwardCompatibility": branch["forwardCompatibility"],
             "arches": arches,
         })
 

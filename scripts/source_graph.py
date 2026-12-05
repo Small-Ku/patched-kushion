@@ -74,14 +74,48 @@ def provider_sort_key(provider: dict[str, Any]) -> tuple[int, str]:
     return (-SOURCE_RANK.get(source, 0), source)
 
 
+def rank_abi_versions(
+    newer: list[str], declared: list[str], providers: list[dict[str, Any]],
+    arches: list[dict[str, Any]],
+) -> dict[str, list[dict[str, str]]]:
+    """Rank all eligible versions, independent of the execution frontier.
+
+    Unknown ABI metadata is not a negative. Defer an explicitly unsuitable
+    advertised inventory only when all ready advertising providers agree;
+    a ready version-opaque provider also prevents that inference. A deferred
+    candidate is still retained, never filtered from the ranking.
+    """
+    versions = sort_versions([*newer, *declared])
+    forward = set(newer)
+    result: dict[str, list[dict[str, str]]] = {}
+    for row in arches:
+        arch = row["arch"]
+        normal, deferred = [], []
+        for version in versions:
+            advertised = [p for p in providers if p.get("status") == "ready" and provider_supports(p, version)]
+            opaque = any(p.get("status") == "ready" and p.get("versionOpaque") for p in providers)
+            positive = any(arch in p.get("abiCoverage", {}).get(version, []) for p in advertised)
+            negative = arch != "universal" and bool(advertised) and not opaque and not positive and all(
+                version in p.get("abiCoverageCompleteVersions", []) for p in advertised
+            )
+            evidence = "positive" if positive else "deferred" if negative else "unknown"
+            candidate = {"version": version, "compatibility": "forward-probe" if version in forward else "declared", "evidence": evidence}
+            (deferred if negative else normal).append(candidate)
+        result[arch] = normal + deferred
+    return result
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--observations", required=True)
     ap.add_argument("--versions-json", required=True)
     ap.add_argument("--arches-json", required=True)
     ap.add_argument("--output", required=True)
-    ap.add_argument("--forward-probe-limit", type=int, default=0)
+    ap.add_argument("--ranked", action="store_true", help="produce a ranked graph, not a bulk fan-out graph")
+    ap.add_argument("--include-forward", action="store_true", help="include all advertised forward versions in a ranked graph")
     ns = ap.parse_args()
+    if ns.include_forward and not ns.ranked:
+        ap.error("forward discovery requires ranked execution")
 
     observations = json.loads(Path(ns.observations).read_text())
     allowed_raw = json.loads(ns.versions_json)
@@ -109,12 +143,12 @@ def main() -> int:
         for v in provider.get("versions", [])
         if str(v).strip()
     ])
-    forward_limit = max(0, ns.forward_probe_limit)
     newest_declared = max(allowed, key=version_sort_key)
-    forward_versions = [
+    newer = [
         version for version in advertised_all
         if version not in seen_versions and version_sort_key(version) > version_sort_key(newest_declared)
-    ][:forward_limit]
+    ]
+    forward_versions = newer if ns.ranked and ns.include_forward else []
     candidate_versions = [*forward_versions, *allowed]
     forward_set = set(forward_versions)
 
@@ -214,7 +248,6 @@ def main() -> int:
         "requestedArches": arches,
         "allowedVersions": allowed,
         "declaredVersions": allowed,
-        "forwardProbeLimit": forward_limit,
         "forwardProbeVersions": forward_versions,
         "candidateVersions": candidate_versions,
         "discoveredVersions": advertised_all,
@@ -226,6 +259,9 @@ def main() -> int:
         "edges": edges,
         "acquisitionOrder": acquisition_order,
     }
+    if ns.ranked:
+        graph["executionPolicy"] = "ranked"
+        graph["abiVersionRanking"] = rank_abi_versions(forward_versions, allowed, providers, arches)
     Path(ns.output).write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
     # Keep stdout machine-friendly for shell callers/tests.
     print(json.dumps({"versions": [r["version"] for r in traversal]}))

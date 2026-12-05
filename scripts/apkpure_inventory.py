@@ -71,6 +71,45 @@ def asset(row: dict[str, Any]) -> tuple[str, str]:
     return kind, url
 
 
+def abi_coverage(data: dict[str, Any]) -> dict[str, list[str]]:
+    """Positive concrete-ABI hints only, never a proof of availability."""
+    coverage: dict[str, set[str]] = {}
+    for row in rows(data):
+        version = str(row.get("version_name") or "").strip().lstrip("v")
+        kind, url = asset(row)
+        if not version or not url:
+            continue
+        codes = set(native_codes(row))
+        if kind not in SPLIT_TYPES and not (kind == "apk" and len(codes) == 1):
+            continue
+        matched = {arch for arch, code in ARCH_ALIASES.items() if code in codes}
+        if matched:
+            coverage.setdefault(version, set()).update(matched)
+    return {version: sorted(arches) for version, arches in coverage.items()}
+
+
+def complete_abi_versions(data: dict[str, Any]) -> list[str]:
+    """Versions whose advertised rows have explicit, interpretable ABI metadata.
+
+    This is completeness of the history response, not proof that another
+    transport or provider cannot supply a different payload.
+    """
+    known: set[str] = set()
+    uncertain: set[str] = set()
+    concrete = set(ARCH_ALIASES.values())
+    for row in rows(data):
+        version = str(row.get("version_name") or "").strip().lstrip("v")
+        if not version:
+            continue
+        kind, url = asset(row)
+        codes = set(native_codes(row))
+        if url and (kind == "apk" or kind in SPLIT_TYPES) and codes and codes <= concrete:
+            known.add(version)
+        else:
+            uncertain.add(version)
+    return sorted(known - uncertain)
+
+
 def score(row: dict[str, Any], requested_arch: str) -> tuple[int, int, str] | None:
     kind, url = asset(row)
     if not kind or not url:
@@ -143,6 +182,8 @@ def main() -> int:
     sub = ap.add_subparsers(dest="command", required=True)
     vp = sub.add_parser("versions")
     vp.add_argument("--json", required=True)
+    cp = sub.add_parser("abi-coverage")
+    cp.add_argument("--json", required=True)
     sp = sub.add_parser("select")
     sp.add_argument("--json", required=True)
     sp.add_argument("--version", required=True)
@@ -152,6 +193,9 @@ def main() -> int:
     if ns.command == "versions":
         for value in versions(data):
             print(value)
+        return 0
+    if ns.command == "abi-coverage":
+        print(json.dumps({"coverage": abi_coverage(data), "completeVersions": complete_abi_versions(data)}, separators=(",", ":")))
         return 0
     chosen = select(data, ns.version, ns.arch)
     if chosen is None:

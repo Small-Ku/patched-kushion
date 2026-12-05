@@ -24,7 +24,6 @@ cli-source = "MorpheApp/morphe-desktop"
 patch-brand = "Morphe"
 patches-version = "latest"
 cli-version = "latest"
-forward-compatibility-probes = 2
 enable-aptoide = true
 enable-apkpure = true
 enable-googleplay = true
@@ -69,7 +68,6 @@ The five patched apps use a same-source Kushion Patches pass for Knit launcher b
 enabled = true
 build-mode = "apk"       # apk, module, or both
 version = "auto"         # auto, latest, beta, or an explicit version
-forward-compatibility-probes = 2 # auto only; provider-advertised newer versions to try
 
 patches-source = "OWNER/PATCH_REPOSITORY"
 cli-source = "OWNER/CLI_REPOSITORY"
@@ -113,7 +111,7 @@ arch = "arm64-v8a"
 
 If a patch name contains a single quote, write the quote twice inside a TOML single-quoted string.
 
-`version = "auto"` starts from the versions declared compatible by the selected patches. Source discovery may additionally try up to `forward-compatibility-probes` newer versions, but only when a configured provider actually advertises them. These forward probes are independent matrix nodes: failure does not replace or suppress declared-compatible builds. Set the value to `0` globally or per app to disable upward probing. `latest`, `beta`, and explicit versions do not use forward probes.
+`version = "auto"` ranks patch-declared versions and all newer versions advertised by configured sources independently for each ABI. The controller executes one candidate per unresolved variant at a time, groups same-version Source work, reuses verified inputs, and advances after explicit candidate incompatibility. Infrastructure or security failures stop that variant for the run. There is no fixed forward-probe count. `latest`, `beta`, and explicit versions do not add forward candidates.
 `latest` selects the newest stable upstream version without patch compatibility filtering.
 `beta` also permits beta and alpha versions.
 

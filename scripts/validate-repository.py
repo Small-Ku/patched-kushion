@@ -19,7 +19,7 @@ assert build["patches-source"] == "MorpheApp/morphe-patches"
 assert build["cli-source"] == "MorpheApp/morphe-desktop"
 assert build["patch-brand"] == "Morphe"
 assert build["publish-consistency"] == "target"
-assert build["forward-compatibility-probes"] == 2
+assert "forward-compatibility-probes" not in build
 assert build["enable-aptoide"] is True
 assert build["enable-apkpure"] is True
 assert build["enable-googleplay"] is True
@@ -171,7 +171,19 @@ assert 'git worktree add --detach "$site" "$previous"' in fdroid_workflow
 assert 'bash scripts/publish-fdroid-snapshot.sh "$site" "${{ steps.branch.outputs.previous }}"' in fdroid_workflow
 assert "submodules: true" not in build_workflow
 assert "submodules: true" not in build_arch_workflow
-assert "uses: ./.github/workflows/build.yml" in pipeline_workflow
+ranked_workflow = pathlib.Path(".github/workflows/ranked-target.yml").read_text()
+candidate_workflow = pathlib.Path(".github/workflows/candidate.yml").read_text()
+assert "uses: ./.github/workflows/ranked-target.yml" in pipeline_workflow
+assert "uses: ./.github/workflows/build.yml" in candidate_workflow
+assert "actions: write" not in candidate_workflow and "contents: write" not in candidate_workflow
+assert "actions: write" not in build_workflow and "contents: write" not in build_workflow
+assert "actions: write" not in build_arch_workflow and "contents: write" not in build_arch_workflow
+assert ranked_workflow.count("actions: write") == 1
+assert "actions: write" in ranked_workflow.split("  controller:\n", 1)[1]
+assert "contents: write" not in ranked_workflow
+assert "scripts/ranked_controller.py execute" in ranked_workflow
+assert "scripts/ranked_controller.py prepare" in candidate_workflow
+assert "scripts/ranked_controller.py project" in build_workflow
 for workflow_path in workflow_dir.glob("*.yml"):
     if workflow_path.name == "validate.yml":
         continue
@@ -192,7 +204,7 @@ assert "needs.release.result == 'success'" in pipeline_workflow
 assert "uses: ./.github/workflows/fdroid.yml" in pipeline_workflow
 assert "BUILD_SOURCE_ONLY" in build_workflow
 assert "BUILD_SOURCE_ARCHES_JSON" in build_workflow
-assert "Discover Source DAG" in build_workflow
+assert "Discover Source DAG" in ranked_workflow
 assert "Acquire Version Source" in build_workflow
 assert "Expand Version Nodes" in build_workflow
 assert "version_fanout.py collect" in build_workflow

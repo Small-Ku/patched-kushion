@@ -132,7 +132,7 @@ def accepted_input_id(item: dict[str, Any], version: str) -> str | None:
         if value:
             return str(value)
     base = str(item.get("inputBase", ""))
-    if base and int(item.get("forwardProbeLimit", 0) or 0) > 0 and version:
+    if base and item.get("forwardCompatibility", False) is True and version:
         return sha_json({"base": base, "version": version, "arch": item["arch"], "mode": item["mode"]})
     if version == str(item.get("version", "")):
         return str(item.get("inputId", "")) or None

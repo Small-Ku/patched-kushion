@@ -31,6 +31,9 @@ on:
         required: false
         type: boolean
         default: false
+      parent_run_id:
+        required: true
+        type: string
       source_key:
         required: true
         type: string
@@ -545,6 +548,8 @@ jobs:
         with:
           name: kushion-patches
           path: kushion-patches-handoff
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.parent_run_id }}
 
       - name: Verify Planned Kushion Patches
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true') && matrix.variant.kushionPatches != null

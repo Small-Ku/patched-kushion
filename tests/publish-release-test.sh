@@ -234,7 +234,7 @@ cat > "$tmp/plan-multi.json" <<'JSON'
 {
   "schemaVersion":1,"repository":"example/patched-kushion","generation":"gen3","releaseTag":"9",
   "desired":[
-    {"key":"d--universal--apk","target":"D","arch":"universal","mode":"apk","version":"2.0","inputId":"input-d20","candidateInputIds":{"2.0":"input-d20"},"inputBase":"base-d","forwardProbeLimit":2,"optional":false}
+    {"key":"d--universal--apk","target":"D","arch":"universal","mode":"apk","version":"2.0","inputId":"input-d20","candidateInputIds":{"2.0":"input-d20"},"inputBase":"base-d","forwardCompatibility":true,"optional":false}
   ],
   "matrix":[]
 }

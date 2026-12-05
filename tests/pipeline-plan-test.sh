@@ -213,7 +213,7 @@ jq '{schemaVersion:1,generation:.generation,releaseTag:.releaseTag,complete:true
 PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42.json" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state-satisfied.json" --output "$tmp/plan2.json" --repository example/patched-kushion > "$tmp/matrix2.json"
-[ "$(jq '.include|length' "$tmp/matrix2.json")" -eq "$(jq '[.availability[]|select(.forwardProbeLimit>0)]|length' "$tmp/plan2.json")" ]
+[ "$(jq '.include|length' "$tmp/matrix2.json")" -eq "$(jq '[.availability[]|select(.forwardCompatibility == true)]|length' "$tmp/plan2.json")" ]
 [ "$(jq '[.matrix[]|select((.reuseByInputId|length)==1)]|length' "$tmp/plan2.json")" -eq "$expected_variants" ]
 [ "$(jq -r .releaseTag "$tmp/plan2.json")" = 42 ]
 
@@ -221,7 +221,7 @@ jq '.variants["knitmusic--arm64-v8a--apk"].inputId="stale" | .complete=false' "$
 PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42.json" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state-stale.json" --output "$tmp/plan3.json" --repository example/patched-kushion > "$tmp/matrix3.json"
-[ "$(jq '.include|length' "$tmp/matrix3.json")" -eq "$(jq '[.availability[]|select(.forwardProbeLimit>0)]|length' "$tmp/plan3.json")" ]
+[ "$(jq '.include|length' "$tmp/matrix3.json")" -eq "$(jq '[.availability[]|select(.forwardCompatibility == true)]|length' "$tmp/plan3.json")" ]
 [ "$(jq '[.matrix[]|select(.key=="knitmusic--arm64-v8a--apk")|.reuseByInputId|length] | add // 0' "$tmp/plan3.json")" -eq 0 ]
 [ "$(jq '[.matrix[]|select(.key!="knitmusic--arm64-v8a--apk" and (.reuseByInputId|length)==1)]|length' "$tmp/plan3.json")" -eq $((expected_variants-1)) ]
 
@@ -230,7 +230,7 @@ jq 'del(.assets[0])' "$tmp/release42.json" > "$tmp/release42-missing.json"
 PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42-missing.json" python3 "$root/scripts/pipeline_plan.py" \
   --config "$root/config.toml" \
   --state "$tmp/state-satisfied.json" --output "$tmp/plan4.json" --repository example/patched-kushion > "$tmp/matrix4.json"
-[ "$(jq '.include|length' "$tmp/matrix4.json")" -eq "$(jq '[.availability[]|select(.forwardProbeLimit>0)]|length' "$tmp/plan4.json")" ]
+[ "$(jq '.include|length' "$tmp/matrix4.json")" -eq "$(jq '[.availability[]|select(.forwardCompatibility == true)]|length' "$tmp/plan4.json")" ]
 [ "$(jq '[.matrix[]|select((.reuseByInputId|length)==0)]|length' "$tmp/plan4.json")" -eq 1 ]
 
 # A previously patched older compatible version is exposed as a reusable fallback.
@@ -261,7 +261,7 @@ PATH="$tmp/bin:$PATH" FAKE_RELEASE42="$tmp/release42-recover.json" FAKE_RELEASES
   --config "$root/config.toml" \
   --state "$tmp/state.json" --output "$tmp/plan5.json" --repository example/patched-kushion > "$tmp/matrix5.json"
 [ "$(jq -r .releaseTag "$tmp/plan5.json")" = 42 ]
-[ "$(jq '.include|length' "$tmp/matrix5.json")" -eq "$(jq '[.availability[]|select(.forwardProbeLimit>0)]|length' "$tmp/plan5.json")" ]
+[ "$(jq '.include|length' "$tmp/matrix5.json")" -eq "$(jq '[.availability[]|select(.forwardCompatibility == true)]|length' "$tmp/plan5.json")" ]
 [ "$(jq '[.matrix[]|select((.reuseByInputId|length)==1)]|length' "$tmp/plan5.json")" -eq "$expected_variants" ]
 # Production plans include the exact same-source handoff, not a prior release.
 # Changing only its bytes must invalidate the APK input, patch cache/profile and

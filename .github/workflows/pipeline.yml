@@ -121,15 +121,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/ranked-target.yml
     with:
       target: ${{ matrix.target }}
       version: ${{ matrix.version }}
       versions: ${{ toJSON(matrix.versions) }}
       target_key: ${{ matrix.key }}
       arches: ${{ toJSON(matrix.arches) }}
-      release_tag: ${{ needs.plan.outputs.release_tag }}
-      forward_compatibility_probes: ${{ matrix.forwardProbeLimit }}
+      forward_compatibility: ${{ matrix.forwardCompatibility }}
       force_build: ${{ github.event_name == 'workflow_dispatch' && inputs.force_build }}
     secrets: inherit
 

@@ -1,0 +1,130 @@
+name: Rank Target
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      target_key:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      versions:
+        required: true
+        type: string
+      arches:
+        required: true
+        type: string
+      forward_compatibility:
+        required: true
+        type: boolean
+      force_build:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  discover:
+    name: Discover / ${{ inputs.target }}
+    runs-on: ubuntu-24.04
+    env:
+      PATCHED_KUSHION_CACHE_DIR: ${{ github.workspace }}/.patched-kushion-cache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/setup-toolchain
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.PATCHED_KUSHION_CACHE_DIR }}/tools
+          key: patched-kushion-tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('utils.sh') }}
+          restore-keys: |
+            patched-kushion-tools-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Discover Source DAG
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BUILD_TARGET: ${{ inputs.target }}
+          BUILD_VERSION: ${{ inputs.version }}
+          BUILD_SOURCE_VERSIONS_JSON: ${{ inputs.versions }}
+          BUILD_SOURCE_ONLY: "true"
+          BUILD_SOURCE_DISCOVERY_ONLY: "true"
+          BUILD_FORWARD_COMPATIBILITY: ${{ inputs.forward_compatibility }}
+          BUILD_MODE: apk
+          BUILD_SOURCE_OUTPUT_DIR: source-discovery
+          BUILD_SOURCE_ARCHES_JSON: ${{ inputs.arches }}
+        run: ./build.sh config.toml
+      - name: Upload Ranking
+        uses: actions/upload-artifact@v7
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ github.run_attempt }}
+          path: source-discovery/source-graph.json
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 9
+
+  controller:
+    name: Rank and Dispatch / ${{ inputs.target }}
+    needs: discover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: variant-build-plan
+          path: parent-plan
+      - uses: actions/download-artifact@v8
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ github.run_attempt }}
+          path: parent-ranking
+      - name: Consume Ranked Candidates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_KEY: ${{ inputs.target_key }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        run: |
+          python3 scripts/ranked_controller.py execute \
+            --plan parent-plan/build-plan.json --graph parent-ranking/source-graph.json \
+            --target-key "$TARGET_KEY" --force-build "$FORCE_BUILD" \
+            --parent-run-id "$GITHUB_RUN_ID" --parent-attempt "$GITHUB_RUN_ATTEMPT" --output ranked-results
+      - name: Return Verified Variant Results
+        if: success() && hashFiles('ranked-results/variants/**/result.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: variant-ranked-${{ inputs.target_key }}
+          path: ranked-results/variants/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+      - name: Return Result Metadata
+        if: success() && hashFiles('ranked-results/metadata/**/result.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-ranked-${{ inputs.target_key }}
+          path: ranked-results/metadata/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 9
+      - name: Return Source Summaries
+        if: success() && hashFiles('ranked-results/sources/**/source-status.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: summary-source-ranked-${{ inputs.target_key }}
+          path: ranked-results/sources/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 9

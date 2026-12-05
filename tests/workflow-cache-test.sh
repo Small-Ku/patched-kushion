@@ -62,6 +62,8 @@ assert "'scripts/stock_policy.py'" in stock_hashes[0]
 source = build[build.index('  source:\n'):build.index('  collect:\n')]
 assert source.index('Restore Acquired Source Cache') < source.index('Set Up Locked Toolchain')
 assert "if: matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true'" in source
+assert "steps.status.outputs.cacheable == 'true'" in source
+assert "coverage.missingDesired" in source and "coverage.missingOptional" in source
 
 discover = build[build.index('  discover:\n'):build.index('  source:\n')]
 assert 'scripts/cache_prune.py' in discover
