@@ -1545,7 +1545,7 @@ prepare_branch_stock_sources() {
 			fi
 			stock="$TEMP_DIR/source-branch-${arch}-${source_name}.apk"
 			rm -f "$stock" "${stock}.bundle" "${stock}.bundle-selection.json"
-			if ! REQUEST_FAILURE_LEVEL=notice "dl_${source_name}" "${args[${source_name}_dlurl]}" "$version" "$stock" "$arch" "$dpi" false; then
+			if ! SOURCE_BUNDLE_HANDOFF_ONLY=true REQUEST_FAILURE_LEVEL=notice "dl_${source_name}" "${args[${source_name}_dlurl]}" "$version" "$stock" "$arch" "$dpi" false; then
 				npr "DAG payload node '${source_name}' failed: version='$version' arch='$arch'"
 				continue
 			fi
@@ -3575,6 +3575,11 @@ dl_googleplay() {
 	if [ -f "${bundle}.source.json" ] && [ "$(jq -r '.format // empty' "${bundle}.source.json")" = "APK" ]; then
 		mv -f "$bundle" "$output"
 		mv -f "${bundle}.source.json" "${output}.source.json"
+		return 0
+	fi
+	# Branch acquisition consumes and validates the raw bundle; merging it here
+	# would only create a standalone APK that the caller discards.
+	if [ "${SOURCE_BUNDLE_HANDOFF_ONLY:-false}" = true ]; then
 		return 0
 	fi
 	if [ ! -f "$output" ] && declare -F merge_splits >/dev/null; then

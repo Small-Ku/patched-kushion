@@ -120,7 +120,7 @@ args[uptodown_dlurl]="https://example.invalid/uptodown"
 get_apkpure_resp() { return 0; }
 get_uptodown_resp() { return 0; }
 dl_apkpure() { write_test_apk "$3" arm64-v8a 10485760; }
-dl_uptodown() { : > "${3}.bundle"; }
+dl_uptodown() { [ "${SOURCE_BUNDLE_HANDOFF_ONLY:-false}" = true ] || return 1; : > "${3}.bundle"; }
 select_bundle_splits() { mkdir -p "$3"; write_test_apk "$3/base.apk" arm64-v8a; printf '{}' > "${4:-$3/selection.json}"; }
 prepare_branch_stock_sources com.example.app 1.2.3 '' '[{"arch":"arm64-v8a","optional":false}]'
 jq -e '.available == true and .sourceName == "uptodown" and .format == "BUNDLE"' "$tmp/out/branches/arm64-v8a/branch.json" >/dev/null

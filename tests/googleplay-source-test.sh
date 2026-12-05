@@ -63,4 +63,45 @@ with zipfile.ZipFile(bundle_path, "w") as zf:
 PYBUNDLE
 
 [ -f "$tmp/fixture.bundle" ]
+# Exercise the adapter's actual handoff with a deterministic transport fixture.
+# The legacy single-APK caller still requires materialization, while the branch
+# acquisition caller needs only the original, unmodified split container.
+fixture_format=BUNDLE
+python3() {
+  if [ "$1" = "$CWD/scripts/googleplay.py" ] && [ "$2" = download ]; then
+    local destination=""
+    shift 2
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --output) destination=$2; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    [ -n "$destination" ] || return 1
+    cp "$tmp/fixture.bundle" "$destination"
+    jq -n --arg format "$fixture_format" '{format:$format}' > "${destination}.source.json"
+  else
+    command python3 "$@"
+  fi
+}
+merge_calls=0
+merge_splits() {
+  merge_calls=$((merge_calls + 1))
+  cp "$1" "$2"
+}
+SOURCE_BUNDLE_HANDOFF_ONLY=true dl_googleplay com.google.android.youtube 21.36.47 "$tmp/branch.apk" arm64-v8a '' false
+[ "$merge_calls" -eq 0 ]
+[ ! -e "$tmp/branch.apk" ]
+cmp "$tmp/fixture.bundle" "$tmp/branch.apk.bundle"
+dl_googleplay com.google.android.youtube 21.36.47 "$tmp/standalone.apk" arm64-v8a '' false
+[ "$merge_calls" -eq 1 ]
+[ -f "$tmp/standalone.apk" ]
+[ -f "$tmp/standalone.apk.bundle" ]
+# A standalone Play delivery must still become the APK even in handoff mode.
+fixture_format=APK
+SOURCE_BUNDLE_HANDOFF_ONLY=true dl_googleplay com.google.android.youtube 21.36.47 "$tmp/direct.apk" arm64-v8a '' false
+[ "$merge_calls" -eq 1 ]
+[ -f "$tmp/direct.apk" ]
+[ ! -e "$tmp/direct.apk.bundle" ]
+jq -e '.format == "APK"' "$tmp/direct.apk.source.json" >/dev/null
 echo 'googleplay source adapter test passed'
