@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import fnmatch
 import hashlib
 import json
@@ -17,9 +18,10 @@ import tempfile
 import time
 import tomllib
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, TypeVar
+from urllib.parse import quote
 
 from fdroid_store import copy_fields
 
@@ -82,6 +84,11 @@ class Asset:
     github_digest: str | None
     size: int | None
     token_env: str | None
+    state_id: int | None = None
+    state_size: int | None = None
+    state_digest: str | None = None
+    package_hint: str = ""
+    version_hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -280,6 +287,8 @@ def matching_assets(
 
     def assets_for_release(release: dict[str, Any]) -> list[Asset]:
         matched: list[Asset] = []
+        state = next((a for a in release.get("assets", [])
+                      if a.get("name") == "patched-kushion-build-state.json"), {}) if source["repository"] == "@self" else {}
         for raw_asset in release.get("assets", []):
             name = str(raw_asset.get("name", ""))
             if not name.lower().endswith(".apk"):
@@ -322,6 +331,9 @@ def matching_assets(
                     github_digest=str(raw_asset["digest"]) if raw_asset.get("digest") else None,
                     size=raw_size,
                     token_env=token_env,
+                    state_id=state.get("id"),
+                    state_size=state.get("size"),
+                    state_digest=state.get("digest"),
                 )
             )
         return matched
@@ -426,9 +438,11 @@ def publication_assets(
                 asset_name=name,
                 asset_url=f"repos/{repository}/releases/assets/{asset_id}",
                 browser_download_url=f"https://github.com/{repository}/releases/download/{release_tag}/{name}",
-                github_digest=None,
+                github_digest=f"sha256:{raw['sha256']}" if raw.get("sha256") else None,
                 size=size,
                 token_env=None,
+                package_hint=str(raw.get("packageName") or source.get("built-apps", {}).get(str(raw.get("target", "")).lower(), "")),
+                version_hint=str(raw.get("version", "")).removesuffix("-SECONDARY"),
             )
         )
     return result
@@ -683,7 +697,7 @@ def selection_digest(source: dict[str, Any], assets: list[Asset], max_size: int 
         "policy": source,
         "maxSize": max_size,
         "assets": [
-            [a.repository, a.asset_id, a.asset_name, a.release_tag, a.prerelease, a.size]
+            [a.repository, a.asset_id, a.asset_name, a.release_tag, a.prerelease, a.size, a.github_digest, a.state_digest or a.state_id]
             for a in assets
         ],
     }
@@ -720,31 +734,147 @@ def version_sort_key(value: str) -> tuple:
                  for part in re.split(r"[.-]", value))
 
 
+def historical_packages(asset: Asset) -> dict[str, str]:
+    """Read the producer configuration at the release tag, never an alias list."""
+    endpoint = f"repos/{asset.repository}/contents/config.toml?ref={quote(asset.release_tag, safe='')}"
+    try:
+        content = gh_json(endpoint, token_env=asset.token_env)
+    except SourceError as exc:
+        if "HTTP 404" in str(exc):
+            return {}
+        raise
+    try:
+        config = tomllib.loads(base64.b64decode(content["content"]).decode("utf-8"))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SourceError(f"Invalid historical configuration for {asset.release_tag}") from exc
+    apps = config.get("apps", {})
+    if not isinstance(apps, dict):
+        return {}
+    return {name: app["package-name"] for name, app in apps.items()
+            if isinstance(app, dict) and isinstance(app.get("package-name"), str)
+            and isinstance(app.get("build"), dict)}
+
+
+def read_release_state(asset: Asset, directory: Path) -> dict[int, dict[str, Any]]:
+    state_asset = replace(asset, asset_id=asset.state_id,
+                          asset_name="patched-kushion-build-state.json",
+                          asset_url=f"repos/{asset.repository}/releases/assets/{asset.state_id}",
+                          size=asset.state_size, github_digest=asset.state_digest)
+    path = directory / f"{asset.state_id}.json"
+    download_asset(state_asset, path)
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        raise SourceError(f"Invalid build-state for {asset.release_tag}") from exc
+    if not isinstance(state, dict) or state.get("schemaVersion") != 1 or str(state.get("releaseTag")) != asset.release_tag:
+        raise SourceError(f"Unexpected build-state for {asset.release_tag}")
+    result = {}
+    for field in ("artifactsByInputId", "variants"):
+        rows = state.get(field, {})
+        if not isinstance(rows, dict):
+            raise SourceError(f"Invalid {field} for {asset.release_tag}")
+        for row in rows.values():
+            if not isinstance(row, dict) or row.get("mode") != "apk" or type(row.get("assetId")) is not int:
+                continue
+            if str(row.get("releaseTag")) != asset.release_tag:
+                continue
+            asset_id = row["assetId"]
+            prior = result.get(asset_id)
+            if prior and any(prior.get(key) != row.get(key) for key in ("assetName", "sha256", "version", "target")):
+                raise SourceError(f"Conflicting build-state records for asset {asset_id}")
+            if prior and prior.get("packageName") and row.get("packageName") and prior["packageName"] != row["packageName"]:
+                raise SourceError(f"Conflicting package metadata for asset {asset_id}")
+            if not prior or row.get("packageName"):
+                result[asset_id] = row
+    return result
+
+
+def hydrate_built_assets(source: dict[str, Any], assets: list[Asset], directory: Path,
+                         inspect_unknown: Callable[[Asset], ApkIdentity], *,
+                         previous_hints: dict[str, list[str]] | None = None,
+                         retained_hints: dict[str, list[str]] | None = None) -> list[Asset]:
+    """Metadata is a selection hint; every selected APK is still verified.
+
+    Only sync reads release-state assets, not the inventory probe. Historical
+    copies with the same SHA-256 can reuse metadata, irrespective of names.
+    Missing metadata is resolved from the APK itself, not guessed from a name.
+    """
+    states = {}
+    configurations = {}
+    hints = {}
+    previous_hints = previous_hints or {}
+    resolved = []
+    for asset in reversed(assets):
+        package, version = asset.package_hint, asset.version_hint
+        digest = asset.github_digest
+        digest_key = digest.lower() if digest else None
+        if not (package and version) and digest_key in hints:
+            package, version = hints[digest_key]
+        if not (package and version) and asset.state_id is not None:
+            if type(asset.state_id) is not int or asset.state_id <= 0:
+                raise SourceError(f"Invalid state asset ID for {asset.release_tag}")
+            if asset.state_id not in states:
+                states[asset.state_id] = read_release_state(asset, directory)
+            row = states[asset.state_id].get(asset.asset_id)
+            if row:
+                if row.get("assetName") != asset.asset_name:
+                    raise SourceError(f"Build-state asset name mismatch: {asset.asset_id}")
+                sha = row.get("sha256")
+                if isinstance(sha, str) and re.fullmatch(r"[0-9a-fA-F]{64}", sha):
+                    if digest and digest.lower() != f"sha256:{sha.lower()}":
+                        raise SourceError(f"Build-state digest mismatch: {asset.asset_id}")
+                    digest = f"sha256:{sha}"
+                    digest_key = digest.lower()
+                    package = str(row.get("packageName") or "")
+                    version = str(row.get("version") or "").removesuffix("-SECONDARY")
+                    # Early state entries recorded the exact asset name, digest,
+                    # target and ABI but not a version. Recover only the version
+                    # from that digest-bound producer filename; the package
+                    # identity still comes from metadata or APK inspection.
+                    if not version and row.get("arch") in {"universal", "arm64-v8a", "arm-v7a", "armeabi-v7a", "x86", "x86_64"}:
+                        match = re.search(r"-v([0-9][A-Za-z0-9._+-]*)-" + re.escape(row["arch"]) + r"\.apk$", asset.asset_name)
+                        if match:
+                            version = match.group(1).removesuffix("-SECONDARY")
+                    if not package:
+                        if asset.release_tag not in configurations:
+                            configurations[asset.release_tag] = historical_packages(asset)
+                        package = configurations[asset.release_tag].get(str(row.get("target")), "")
+        if not (package and version):
+            # Only verified APK identities may persist as hints for incomplete
+            # historical producer records. A changed digest cannot reuse them.
+            prior = previous_hints.get(digest_key) if digest_key else None
+            if (isinstance(prior, list) and len(prior) == 2
+                    and all(isinstance(value, str) and value for value in prior)):
+                package, version = prior
+            else:
+                identity = inspect_unknown(asset)
+                package, version = identity.package_name, identity.version_name or identity.version_code
+                digest = digest or f"sha256:{identity.sha256}"
+                digest_key = digest.lower()
+            if retained_hints is not None and digest_key:
+                retained_hints[digest_key] = [package, version]
+        if digest_key:
+            hints[digest_key] = (package, version)
+        resolved.append(replace(asset, package_hint=package, version_hint=version, github_digest=digest))
+    return list(reversed(resolved))
+
+
 def candidate_batches(source: dict[str, Any], assets: list[Asset]):
     """Yield newest candidate version batches, including all matching ABI assets.
 
-    For our builds, use the producer's app-brand-vVERSION-ARCH.apk contract to
-    gather variants across release tags, without downloading the full history.
+    For our builds, use publication identity and version metadata to gather
+    variants across release tags without downloading the full history.
     For external apps the release tag is the discovery batch; actual APK
     version names, not tag counts, consume the retention quota.
     """
     if source["repository"] == "@self":
-        apps = source["built-apps"]
         groups: dict[str, dict[str, dict[str, Asset]]] = {}
         for asset in assets:
-            app = next((name for name in sorted(apps, key=len, reverse=True) if asset.asset_name.startswith(name + "-")), None)
-            if app is None:
+            if asset.package_hint not in source["package-allowlist"] or not asset.version_hint:
                 continue
-            match = re.fullmatch(
-                re.escape(app) + r"-.+-v(.+)-(?:universal|arm64-v8a|arm-v7a|armeabi-v7a|x86_64|x86)\.apk",
-                asset.asset_name,
-            )
-            if match is None:
-                raise SourceError(f"Unexpected built APK name: {asset.asset_name}")
-            version = match.group(1).removesuffix("-SECONDARY")
-            # A later release can replace a particular filename. The latest
-            # size-eligible copy wins; other ABI filenames remain candidates.
-            groups.setdefault(apps[app], {}).setdefault(version, {})[asset.asset_name] = asset
+            # A newer release may replace a filename. Preserve distinct ABI assets
+            # and group renamed assets by the stable package identity.
+            groups.setdefault(asset.package_hint, {}).setdefault(asset.version_hint, {})[asset.asset_name] = asset
         for package, versions in groups.items():
             for version in sorted(versions, key=version_sort_key, reverse=True):
                 yield package, list(versions[version].values())
@@ -802,7 +932,7 @@ def load_config(path: Path) -> dict[str, Any]:
     fdroid = project.get("fdroid")
     if not isinstance(fdroid, dict):
         raise SourceError(f"{path}: missing [fdroid] configuration")
-    unknown_fdroid_keys = set(fdroid) - {"max-repo-asset-size", "include-built-releases", "version-limit", "legacy-built-app-names"}
+    unknown_fdroid_keys = set(fdroid) - {"max-repo-asset-size", "include-built-releases", "version-limit"}
     if unknown_fdroid_keys:
         raise SourceError(f"{path}: unsupported fdroid keys: {', '.join(sorted(unknown_fdroid_keys))}")
     max_repo_asset_size = fdroid.get("max-repo-asset-size")
@@ -837,24 +967,13 @@ def load_config(path: Path) -> dict[str, Any]:
     ]
     active_built_packages = sorted(package for _, package in active_built_apps)
     built_apps = {name.lower(): package for name, package in active_built_apps}
-    legacy_names = fdroid.get("legacy-built-app-names", {})
-    if not isinstance(legacy_names, dict):
-        raise SourceError(f"{path}: legacy-built-app-names must be a table")
-    active_names = dict(active_built_apps)
-    for legacy, current in legacy_names.items():
-        if (not isinstance(legacy, str) or not SOURCE_NAME_RE.fullmatch(legacy)
-                or legacy != legacy.lower() or legacy in built_apps
-                or not isinstance(current, str) or current not in active_names):
-            raise SourceError(f"{path}: invalid legacy built app mapping {legacy!r} -> {current!r}")
-        built_apps[legacy] = active_names[current]
-    active_built_asset_patterns = sorted(f"{name}-*.apk" for name in built_apps)
     if include_built_releases and active_built_packages:
         sources.append(
             {
                 "name": "patched-kushion",
                 "display-name": "patched-kushion",
                 "repository": "@self",
-                "asset-patterns": active_built_asset_patterns,
+                "asset-patterns": ["*.apk"],
                 "version-limit": version_limit,
                 "built-apps": built_apps,
                 "include-prereleases": False,
@@ -1055,6 +1174,10 @@ def sync_sources(
     repo_dir.parent.mkdir(parents=True, exist_ok=True)
     provenance_path.parent.mkdir(parents=True, exist_ok=True)
     cached_assets = load_cached_assets(provenance_path, repo_dir)
+    previous_hints = load_provenance(provenance_path).get("verifiedIdentityHints", {}) if provenance_path.exists() else {}
+    if not isinstance(previous_hints, dict):
+        raise SourceError("Invalid verifiedIdentityHints in provenance")
+    retained_hints: dict[str, list[str]] = {}
     handoff_diagnostics = publication_diagnostics(publication_path)
     reused_count = 0
     downloaded_count = 0
@@ -1094,6 +1217,7 @@ def sync_sources(
                             asset_url=f"repos/{c.record['repository']}/releases/assets/{c.record['assetId']}",
                             browser_download_url=c.record["assetUrl"], github_digest=c.record.get("githubDigest"),
                             size=c.record.get("assetSize"), token_env=None,
+                            package_hint=c.record.get("packageName", ""), version_hint=c.record.get("versionName") or c.record.get("versionCode", ""),
                         )
                         for c in cached_assets.values()
                         if c.record["source"] == source["name"]
@@ -1111,35 +1235,48 @@ def sync_sources(
             source_name = str(source["name"])
             if complete_inventory:
                 selection_digests[source_name] = selection_digest(source, assets, max_repo_asset_size)
+            elif source["repository"] == "@self":
+                # An incomplete listing cannot establish that old identity
+                # hints are no longer needed, even if no candidates remain.
+                retained_hints.update(previous_hints)
             if not assets:
                 if source["repository"] == "@self":
                     eprint(f"{source_name}: no size-eligible built APKs")
                     continue
                 raise SourceError(f"{source_name}: no matching APK release assets found")
             asset_order = {asset.asset_id: index for index, asset in enumerate(assets)}
+            acquired: dict[int, tuple[ApkIdentity, Path]] = {}
+
+            def acquire(asset: Asset) -> tuple[ApkIdentity, Path]:
+                nonlocal reused_count, downloaded_count
+                if asset.asset_id in acquired:
+                    return acquired[asset.asset_id]
+                download_path = downloads / safe_filename_part(source_name) / f"{asset_order[asset.asset_id]:04d}-{safe_filename_part(asset.asset_name)}"
+                cached = cached_assets.get((asset.source_name, asset.repository, asset.asset_id))
+                identity = cached_identity(asset, cached) if cached else None
+                if identity is not None:
+                    apk_path = cached.path
+                    reused_count += 1
+                else:
+                    download_asset(asset, download_path)
+                    apk_path = download_path
+                    identity = inspect_apk(apk_path)
+                    downloaded_count += 1
+                verify_github_digest(asset, identity.sha256)
+                if max_repo_asset_size is not None and apk_path.stat().st_size > max_repo_asset_size:
+                    raise SourceError(f"{asset.asset_name}: downloaded APK exceeds max-repo-asset-size={max_repo_asset_size}")
+                acquired[asset.asset_id] = (identity, apk_path)
+                return identity, apk_path
+
+            if source["repository"] == "@self":
+                assets = hydrate_built_assets(source, assets, temp / "release-state", lambda asset: acquire(asset)[0],
+                    previous_hints=previous_hints, retained_hints=retained_hints)
             for package, batch in candidate_batches(source, assets):
                 versions = {version_group(row) for row in records if row["packageName"] == package}
                 if len(versions) >= source["version-limit"]:
                     continue
                 for asset in batch:
-                    index = asset_order[asset.asset_id]
-                    download_path = (
-                        downloads
-                        / safe_filename_part(source_name)
-                        / f"{index:04d}-{safe_filename_part(asset.asset_name)}"
-                    )
-                    cached = cached_assets.get(
-                        (asset.source_name, asset.repository, asset.asset_id)
-                    )
-                    identity = cached_identity(asset, cached) if cached else None
-                    if identity is not None:
-                        apk_path = cached.path
-                        reused_count += 1
-                    else:
-                        download_asset(asset, download_path)
-                        apk_path = download_path
-                        identity = inspect_apk(apk_path)
-                        downloaded_count += 1
+                    identity, apk_path = acquire(asset)
                     package_allowlist = source.get("package-allowlist")
                     if (
                         isinstance(package_allowlist, list)
@@ -1256,6 +1393,7 @@ def sync_sources(
         manifest = {
             "schemaVersion": 4,
             "selectionDigests": selection_digests,
+            "verifiedIdentityHints": retained_hints,
             "packages": sorted(
                 records,
                 key=lambda row: (

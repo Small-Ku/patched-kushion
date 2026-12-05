@@ -161,10 +161,3 @@ certificates = ["0B6C9515AFB195FAC59601696BA0A7907A0B217CCF720B43148427CCF64343E
 max-repo-asset-size = 104857600
 include-built-releases = true
 version-limit = 3
-
-[fdroid.legacy-built-app-names]
-koutube = "KnitTube"
-koumusik = "KnitMusic"
-kouinstagram = "Knitstagram"
-koumessenger = "Knittenger"
-kouphotos = "KnitPhotos"

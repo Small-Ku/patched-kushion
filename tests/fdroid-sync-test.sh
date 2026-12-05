@@ -45,6 +45,16 @@ cat > "$tmp/releases-self.json" <<'JSON'
 ]
 JSON
 
+# The producer state is a small metadata request, not an APK download.
+python3 - "$tmp/releases-self.json" <<'PY_STATE'
+import json, sys
+p=sys.argv[1]
+rows=json.load(open(p))
+for release in rows:
+    release["assets"].append({"id":1000+int(release["tag_name"]),"name":"patched-kushion-build-state.json"})
+json.dump(rows,open(p,"w"))
+PY_STATE
+
 cat > "$tmp/releases-external.json" <<'JSON'
 [
   {
@@ -74,6 +84,25 @@ if [ "${1-}" = -H ]; then
   shift 2
 fi
 endpoint=$1
+case "$endpoint" in
+  repos/example/patched-kushion/releases/assets/100[123])
+    python3 - "${endpoint: -1}" <<'PY_STATE'
+import hashlib,json,os,sys
+tag=sys.argv[1]; code=tag; title=f"Self {tag}"
+if tag=="2" and os.environ.get("SELF_CONFLICT_MODE")=="1":
+    code="3";title="Self 3 old"
+asset_id=100+int(tag)
+name=f"self-morphe-v{tag}-universal.apk"
+payload=f"self|com.example.self|{code}|{title}|{'A'*64}\n"
+rows={str(asset_id):dict(mode="apk",packageName="com.example.self",target="self",version=tag,assetId=asset_id,assetName=name,sha256=hashlib.sha256(payload.encode()).hexdigest(),releaseTag=tag)}
+if tag=="3":
+    payload=f"self|de.kwoo.shion.retired|3|Retired 3|{'A'*64}\n"
+    rows["104"]=dict(mode="apk",packageName="de.kwoo.shion.retired",target="retired",version="3",assetId=104,assetName="retired-v3.apk",sha256=hashlib.sha256(payload.encode()).hexdigest(),releaseTag=tag)
+print(json.dumps(dict(schemaVersion=1,releaseTag=tag,artifactsByInputId=rows)))
+PY_STATE
+    exit 0
+    ;;
+esac
 case "$endpoint" in
   repos/*/releases/assets/*)
     if [ -n "${FAKE_DOWNLOAD_LOG-}" ]; then
