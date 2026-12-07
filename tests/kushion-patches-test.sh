@@ -162,7 +162,7 @@ for bad in ('', correct.replace('E: intent-filter', 'E: unrelated'), correct.rep
     try: validate(parse_xmltree(bad))
     except ValueError: pass
     else: raise AssertionError('missing/incorrect contract accepted')
-pipeline = Path('.github/workflows/pipeline.yml').read_text()
+pipeline = Path('.github/workflows/plan-build.yml').read_text()
 assert pipeline.count('bash scripts/build-kushion-patches.sh') == 1
 assert pipeline.index('Build Kushion Patches') < pipeline.index('Create Build Plan')
 assert '--kushion-patches "$RUNNER_TEMP/kushion-patches/kushion-patches.json"' in pipeline

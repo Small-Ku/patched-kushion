@@ -1,0 +1,131 @@
+name: Plan Builds
+
+on:
+  workflow_call:
+    inputs:
+      force_build:
+        required: false
+        type: boolean
+        default: false
+      validation:
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      matrix:
+        value: ${{ jobs.plan.outputs.matrix }}
+      has_builds:
+        value: ${{ jobs.plan.outputs.has_builds }}
+      blocked_count:
+        value: ${{ jobs.plan.outputs.blocked_count }}
+      release_tag:
+        value: ${{ jobs.plan.outputs.release_tag }}
+      generation:
+        value: ${{ jobs.plan.outputs.generation }}
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_builds: ${{ steps.plan.outputs.has_builds }}
+      blocked_count: ${{ steps.plan.outputs.blocked_count }}
+      release_tag: ${{ steps.plan.outputs.release_tag }}
+      generation: ${{ steps.plan.outputs.generation }}
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Set Up Locked Toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          android-tools: "true"
+
+      - uses: ./.github/actions/prepare-knit-artwork
+      - name: Build Kushion Patches
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/build-kushion-patches.sh "$RUNNER_TEMP/kushion-patches"
+
+      - name: Upload Kushion Patches
+        uses: actions/upload-artifact@v7
+        with:
+          name: kushion-patches-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kushion-patches/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+
+      - name: Load Build State
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/build-state.json"
+          if [ '${{ inputs.validation }}' = true ]; then
+            printf '%s\n' '{"schemaVersion":1,"variants":{}}' > "$state"
+            echo "Validation uses an empty build state; no release reuse"
+          elif gh api \
+            -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/build-state.json?ref=update" > "$state" 2>/dev/null; then
+            echo "Loaded build state from update branch without fetching the branch"
+          else
+            printf '%s\n' '{"schemaVersion":1,"variants":{}}' > "$state"
+            echo "No build state exists yet"
+          fi
+
+      - name: Create Build Plan
+        id: plan
+        env:
+          PACKAGING_PROFILE: release
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          force=()
+          [ "$FORCE_BUILD" = true ] && force=(--force)
+          matrix=$(scripts/pipeline_plan.py \
+            --kushion-patches "$RUNNER_TEMP/kushion-patches/kushion-patches.json" \
+            --state "$RUNNER_TEMP/build-state.json" \
+            --output "$RUNNER_TEMP/build-plan.json" \
+            --repository "$GITHUB_REPOSITORY" \
+            "${force[@]}")
+          if [ '${{ inputs.validation }}' = true ]; then
+            matrix=$(jq -ce '{include: [.include[] | select(.target == "KnitMusic")]}' <<<"$matrix")
+            test "$(jq '.include | length' <<<"$matrix")" = 1 || { echo >&2 'Validation target unavailable'; exit 1; }
+          fi
+          count=$(jq '.include | length' <<<"$matrix")
+          blocked_count=$(jq '.blocked | length' "$RUNNER_TEMP/build-plan.json")
+          release_tag=$(jq -r .releaseTag "$RUNNER_TEMP/build-plan.json")
+          generation=$(jq -r .generation "$RUNNER_TEMP/build-plan.json")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "has_builds=$([ "$count" -gt 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+          echo "blocked_count=$blocked_count" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "generation=$generation" >> "$GITHUB_OUTPUT"
+          jq '{releaseTag,generation,matrix}' "$RUNNER_TEMP/build-plan.json"
+
+      - name: Summarize Build Plan
+        run: python scripts/ci_summary.py plan --plan "$RUNNER_TEMP/build-plan.json"
+
+      - name: Upload Build Plan
+        uses: actions/upload-artifact@v7
+        with:
+          name: variant-build-plan-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/build-plan.json
+            ${{ runner.temp }}/build-state.json
+          retention-days: 2
+

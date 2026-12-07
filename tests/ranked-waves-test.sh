@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$root"
+python3 scripts/generate-ranked-workflow.py --check
+python3 tests/ranked_waves_test.py

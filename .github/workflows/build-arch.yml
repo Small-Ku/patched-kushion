@@ -31,7 +31,7 @@ on:
         required: false
         type: boolean
         default: false
-      parent_run_id:
+      wave_scope:
         required: true
         type: string
       source_key:
@@ -44,6 +44,10 @@ on:
         required: true
         type: string
       force_build:
+        required: false
+        type: boolean
+        default: false
+      validation:
         required: false
         type: boolean
         default: false
@@ -171,7 +175,7 @@ jobs:
         if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && (inputs.source_strategy == 'stock-cache' || (inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit != 'true'))
         uses: actions/download-artifact@v8
         with:
-          name: source-${{ inputs.target_key }}-graph
+          name: source-${{ inputs.wave_scope }}-graph
           path: source-discovery
 
       - name: Recover Source After Planner Cache Race
@@ -393,7 +397,7 @@ jobs:
         if: steps.stock_need.outputs.needed == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: stock-${{ inputs.branch_key }}
+          name: stock-${{ inputs.wave_scope }}--${{ inputs.branch_key }}
           path: stock-result/
           if-no-files-found: error
           retention-days: 2
@@ -436,7 +440,7 @@ jobs:
         if: steps.variant.outputs.reuse != 'true'
         uses: actions/download-artifact@v8
         with:
-          name: stock-${{ inputs.branch_key }}
+          name: stock-${{ inputs.wave_scope }}--${{ inputs.branch_key }}
           path: stock-input
 
       - name: Read Stock Status
@@ -458,14 +462,23 @@ jobs:
             echo "Stock stage rejected this candidate; patching is intentionally skipped."
           fi
 
+      - name: Set Up Validation Signing Toolchain
+        if: inputs.validation == true && steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
+        uses: ./.github/actions/setup-toolchain
+
+      - name: Prepare Public Validation Identity
+        if: inputs.validation == true && steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
+        run: bash scripts/prepare-validation-signing.sh
+
       - name: Load APK Signing Identity
-        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
+        if: inputs.validation != true && steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
         env:
           APK_PATCHER_KEYSTORE_B64: ${{ secrets.APK_PATCHER_KEYSTORE_B64 }}
           APK_APKSIGNER_KEYSTORE_B64: ${{ secrets.APK_APKSIGNER_KEYSTORE_B64 }}
         shell: bash
         run: |
           set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo >&2 'Production APK signing requires main'; exit 1; }
           : "${APK_PATCHER_KEYSTORE_B64:?Set APK_PATCHER_KEYSTORE_B64}"
           : "${APK_APKSIGNER_KEYSTORE_B64:?Set APK_APKSIGNER_KEYSTORE_B64}"
           mkdir -p signing/package
@@ -477,8 +490,8 @@ jobs:
         id: patch_identity
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
         env:
-          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
-          APK_SIGNER_NAME: ${{ secrets.APK_SIGNER_NAME }}
+          APK_KEY_ALIAS: ${{ inputs.validation && 'validation' || secrets.APK_KEY_ALIAS }}
+          APK_SIGNER_NAME: ${{ inputs.validation && 'validation' || secrets.APK_SIGNER_NAME }}
         shell: bash
         run: |
           set -euo pipefail
@@ -527,7 +540,7 @@ jobs:
         run: scripts/cache_handoff.py patch --root patch-result --target '${{ inputs.target }}' --version '${{ inputs.version }}' --arch '${{ inputs.arch }}' --mode '${{ matrix.variant.mode }}' --profile '${{ matrix.variant.patchProfileHash }}'
 
       - name: Set Up Locked Toolchain
-        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true')
+        if: inputs.validation != true && steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true')
         uses: ./.github/actions/setup-toolchain
 
       - name: Restore Patch Prebuilt Cache
@@ -546,10 +559,8 @@ jobs:
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true') && matrix.variant.kushionPatches != null
         uses: actions/download-artifact@v8
         with:
-          name: kushion-patches
+          name: kushion-patches-${{ github.run_attempt }}
           path: kushion-patches-handoff
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ inputs.parent_run_id }}
 
       - name: Verify Planned Kushion Patches
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true') && matrix.variant.kushionPatches != null
@@ -580,10 +591,10 @@ jobs:
           KUSHION_PATCHES_DIR: ${{ matrix.variant.kushionPatches != null && 'kushion-patches-handoff' || '' }}
           APK_PATCHER_KEYSTORE: signing/package/package.keystore
           APK_APKSIGNER_KEYSTORE: signing/package/package.p12
-          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
-          APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
-          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
-          APK_SIGNER_NAME: ${{ secrets.APK_SIGNER_NAME }}
+          APK_KEYSTORE_PASSWORD: ${{ inputs.validation && 'public-validation-only' || secrets.APK_KEYSTORE_PASSWORD }}
+          APK_KEY_PASSWORD: ${{ inputs.validation && 'public-validation-only' || secrets.APK_KEY_PASSWORD }}
+          APK_KEY_ALIAS: ${{ inputs.validation && 'validation' || secrets.APK_KEY_ALIAS }}
+          APK_SIGNER_NAME: ${{ inputs.validation && 'validation' || secrets.APK_SIGNER_NAME }}
         run: scripts/capture-build-stage.sh patch-result/patch-stage.log ./build.sh config.toml
 
       - name: Remove Signing Files
@@ -811,17 +822,22 @@ jobs:
         if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: stock-${{ inputs.branch_key }}
+          name: stock-${{ inputs.wave_scope }}--${{ inputs.branch_key }}
           path: stock-input
 
+      - name: Prepare Public Validation Identity
+        if: inputs.validation == true && steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
+        run: bash scripts/prepare-validation-signing.sh
+
       - name: Load APK Signing Identity
-        if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
+        if: inputs.validation != true && steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
         env:
           APK_PATCHER_KEYSTORE_B64: ${{ secrets.APK_PATCHER_KEYSTORE_B64 }}
           APK_APKSIGNER_KEYSTORE_B64: ${{ secrets.APK_APKSIGNER_KEYSTORE_B64 }}
         shell: bash
         run: |
           set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo >&2 'Production APK signing requires main'; exit 1; }
           : "${APK_PATCHER_KEYSTORE_B64:?Set APK_PATCHER_KEYSTORE_B64}"
           : "${APK_APKSIGNER_KEYSTORE_B64:?Set APK_APKSIGNER_KEYSTORE_B64}"
           mkdir -p signing/package
@@ -848,10 +864,10 @@ jobs:
           PACKAGING_PROFILE: release
           APK_PATCHER_KEYSTORE: signing/package/package.keystore
           APK_APKSIGNER_KEYSTORE: signing/package/package.p12
-          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
-          APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
-          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
-          APK_SIGNER_NAME: ${{ secrets.APK_SIGNER_NAME }}
+          APK_KEYSTORE_PASSWORD: ${{ inputs.validation && 'public-validation-only' || secrets.APK_KEYSTORE_PASSWORD }}
+          APK_KEY_PASSWORD: ${{ inputs.validation && 'public-validation-only' || secrets.APK_KEY_PASSWORD }}
+          APK_KEY_ALIAS: ${{ inputs.validation && 'validation' || secrets.APK_KEY_ALIAS }}
+          APK_SIGNER_NAME: ${{ inputs.validation && 'validation' || secrets.APK_SIGNER_NAME }}
         run: ./build.sh config.toml
 
       - name: Save Reused Build Result
@@ -904,7 +920,7 @@ jobs:
         if: always() && hashFiles('build-result/result.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: variant-${{ matrix.variant.resultKey }}
+          name: wave-variant-${{ inputs.wave_scope }}--${{ matrix.variant.resultKey }}
           path: build-result/
           if-no-files-found: error
           retention-days: 2
@@ -914,7 +930,7 @@ jobs:
         if: always() && hashFiles('build-result/result.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: result-${{ matrix.variant.resultKey }}
+          name: wave-metadata-${{ inputs.wave_scope }}--${{ matrix.variant.resultKey }}
           path: build-result/result.json
           if-no-files-found: error
           retention-days: 2

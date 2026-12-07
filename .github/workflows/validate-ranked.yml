@@ -1,0 +1,129 @@
+name: Validate Ranked Pipeline
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/build*.yml'
+      - '.github/workflows/plan-build.yml'
+      - '.github/workflows/pipeline.yml'
+      - '.github/workflows/rank*.yml'
+      - '.github/workflows/validate-ranked.yml'
+      - '.github/actions/**'
+      - 'scripts/ranked*'
+      - 'scripts/generate-ranked-workflow.py'
+      - 'scripts/prepare-validation-signing.sh'
+      - 'scripts/version_fanout.py'
+      - 'scripts/pipeline_plan.py'
+      - 'scripts/source*'
+      - 'scripts/stock*'
+      - 'scripts/cache*'
+      - 'scripts/build*'
+      - 'scripts/patch*'
+      - 'scripts/optimize_zip.py'
+      - 'scripts/publish_release.py'
+      - 'tests/ranked*'
+      - 'build.sh'
+      - 'utils.sh'
+      - 'config.toml'
+      - 'pixi.toml'
+      - 'pixi.lock'
+  workflow_dispatch:
+
+concurrency:
+  group: ranked-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+jobs:
+  fixture_plan:
+    name: Prepare Scheduler Fixture
+    runs-on: ubuntu-24.04
+    outputs:
+      arches: ${{ steps.plan.outputs.arches }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Plan Fixture
+        id: plan
+        run: python3 tests/ranked_wave_fixture.py plan fixture-plan/build-plan.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: variant-build-plan-fixture-${{ github.run_attempt }}
+          path: fixture-plan/build-plan.json
+          if-no-files-found: error
+          retention-days: 2
+
+  fixture:
+    name: Native Wave Fixture
+    needs: fixture_plan
+    uses: ./.github/workflows/ranked-target.yml
+    with:
+      target: Fixture
+      target_key: fixture
+      version: '3.0'
+      versions: '["1.0"]'
+      arches: ${{ needs.fixture_plan.outputs.arches }}
+      forward_compatibility: true
+      validation: true
+      fixture: true
+      force_build: true
+
+  fixture_verify:
+    name: Verify Native Wave Traversal
+    needs: fixture
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: variant-ranked-${{ github.run_attempt }}-fixture-*
+          path: results
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wave-state-${{ github.run_attempt }}-fixture-*
+          path: states
+      - run: python3 tests/ranked_wave_fixture.py verify results --states states
+
+  plan:
+    name: Plan Real Validation Build
+    uses: ./.github/workflows/plan-build.yml
+    with:
+      force_build: true
+      validation: true
+
+  build:
+    name: Build Validation ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.has_builds == '1'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/ranked-target.yml
+    with:
+      target: ${{ matrix.target }}
+      target_key: ${{ matrix.key }}
+      version: ${{ matrix.version }}
+      versions: ${{ toJSON(matrix.versions) }}
+      arches: ${{ toJSON(matrix.arches) }}
+      forward_compatibility: ${{ matrix.forwardCompatibility }}
+      force_build: true
+      validation: true
+
+  verify:
+    name: Verify Real Validation APK
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          android-tools: 'true'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: variant-ranked-${{ github.run_attempt }}-knitmusic-*
+          path: results
+      - name: Verify APK Identity, Signature and Alignment
+        run: python3 tests/verify_ranked_validation_apk.py results

@@ -1,0 +1,134 @@
+name: Evaluate Ranked Wave
+
+on:
+  workflow_call:
+    inputs:
+      target_key:
+        required: true
+        type: string
+      wave:
+        required: true
+        type: string
+      previous_wave:
+        required: true
+        type: string
+      limit_reached:
+        required: false
+        type: boolean
+        default: false
+      fixture:
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      matrix:
+        value: ${{ jobs.evaluate.outputs.matrix }}
+      has_candidates:
+        value: ${{ jobs.evaluate.outputs.has_candidates }}
+      graph_digest:
+        value: ${{ jobs.evaluate.outputs.graph_digest }}
+      release_tag:
+        value: ${{ jobs.evaluate.outputs.release_tag }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.evaluate.outputs.matrix }}
+      has_candidates: ${{ steps.evaluate.outputs.has_candidates }}
+      graph_digest: ${{ steps.evaluate.outputs.graph_digest }}
+      release_tag: ${{ steps.evaluate.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.fixture && 'variant-build-plan-fixture' || 'variant-build-plan' }}-${{ github.run_attempt }}
+          path: plan
+      - uses: actions/download-artifact@v8
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ github.run_attempt }}
+          path: ranking
+      - uses: actions/download-artifact@v8
+        if: inputs.previous_wave != ''
+        with:
+          name: wave-state-${{ github.run_attempt }}-${{ inputs.target_key }}-${{ inputs.previous_wave }}
+          path: previous
+      - uses: actions/download-artifact@v8
+        if: inputs.previous_wave != ''
+        with:
+          pattern: wave-variant-${{ inputs.target_key }}--attempt-${{ github.run_attempt }}--wave-${{ inputs.previous_wave }}--*
+          path: raw
+      - uses: actions/download-artifact@v8
+        if: inputs.previous_wave != ''
+        with:
+          pattern: summary-source-${{ inputs.target_key }}--attempt-${{ github.run_attempt }}--wave-${{ inputs.previous_wave }}--*
+          path: source-summaries
+      - uses: actions/download-artifact@v8
+        if: inputs.previous_wave != ''
+        with:
+          pattern: wave-conclusion-${{ inputs.target_key }}--attempt-${{ github.run_attempt }}--wave-${{ inputs.previous_wave }}--*
+          path: conclusions
+      - name: Evaluate and Plan
+        id: evaluate
+        env:
+          TARGET_KEY: ${{ inputs.target_key }}
+          PREVIOUS_WAVE: ${{ inputs.previous_wave }}
+          ATTEMPT: ${{ github.run_attempt }}
+          LIMIT_REACHED: ${{ inputs.limit_reached }}
+        run: |
+          set -euo pipefail
+          args=()
+          mkdir -p raw sources source-summaries conclusions
+          if [ -n "$PREVIOUS_WAVE" ]; then
+            args+=(--previous previous/state.json)
+            prefix="summary-source-$TARGET_KEY--attempt-$ATTEMPT--wave-$PREVIOUS_WAVE--"
+            for folder in source-summaries/"$prefix"*; do
+              [ -d "$folder" ] || continue
+              mv "$folder" "sources/${folder##*/$prefix}"
+            done
+            prefix="wave-conclusion-$TARGET_KEY--attempt-$ATTEMPT--wave-$PREVIOUS_WAVE--"
+            for folder in conclusions/"$prefix"*; do
+              [ -d "$folder" ] || continue
+              key="${folder##*/$prefix}"
+              mkdir -p "sources/$key"
+              jq -e --arg scope "$TARGET_KEY--attempt-$ATTEMPT--wave-$PREVIOUS_WAVE--$key" '.scope == $scope' "$folder/candidate-conclusion.json" >/dev/null
+              cp "$folder/candidate-conclusion.json" "sources/$key/candidate-conclusion.json"
+            done
+          fi
+          [ "$LIMIT_REACHED" != true ] || args+=(--limit-reached)
+          python3 scripts/ranked_waves.py evaluate --plan plan/build-plan.json --graph ranking/source-graph.json \
+            --target-key "$TARGET_KEY" --raw raw --sources sources --output evaluated \
+            "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wave-state-${{ github.run_attempt }}-${{ inputs.target_key }}-${{ inputs.wave }}
+          path: evaluated/state.json
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('evaluated/variants/**/result.json') != ''
+        with:
+          name: variant-ranked-${{ github.run_attempt }}-${{ inputs.target_key }}-${{ inputs.wave }}
+          path: evaluated/variants/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('evaluated/metadata/**/result.json') != ''
+        with:
+          name: result-ranked-${{ github.run_attempt }}-${{ inputs.target_key }}-${{ inputs.wave }}
+          path: evaluated/metadata/
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 2
+      - name: Require Complete Wave Traversal
+        if: steps.evaluate.outputs.capacity_exceeded == 'true'
+        run: |
+          echo 'Generated wave capacity exhausted with pending candidates; regenerate the topology with additional slots.' >&2
+          exit 1

@@ -8,6 +8,7 @@ config = tomllib.loads(pathlib.Path("config.toml").read_text())
 pixi = tomllib.loads(pathlib.Path("pixi.toml").read_text())
 fdroid_workflow = pathlib.Path(".github/workflows/fdroid.yml").read_text()
 pipeline_workflow = pathlib.Path(".github/workflows/pipeline.yml").read_text()
+plan_workflow = pathlib.Path(".github/workflows/plan-build.yml").read_text()
 build_workflow = pathlib.Path(".github/workflows/build.yml").read_text()
 build_arch_workflow = pathlib.Path(".github/workflows/build-arch.yml").read_text()
 watch_workflow = pathlib.Path(".github/workflows/fdroid-watch.yml").read_text()
@@ -161,7 +162,7 @@ for workflow_path in workflow_dir.glob("*.yml"):
     assert full_history_checkout not in workflow, workflow_path
 
 assert "fetch-depth: 1" in pipeline_workflow
-assert "contents/build-state.json?ref=update" in pipeline_workflow
+assert "contents/build-state.json?ref=update" in plan_workflow
 assert "contents/fdroid/provenance.json?ref=fdroid" in pipeline_workflow
 assert pipeline_workflow.count("git fetch --no-tags --depth=1 origin update") == 1
 assert 'git worktree add --detach "$worktree" FETCH_HEAD' in pipeline_workflow
@@ -172,29 +173,31 @@ assert 'bash scripts/publish-fdroid-snapshot.sh "$site" "${{ steps.branch.output
 assert "submodules: true" not in build_workflow
 assert "submodules: true" not in build_arch_workflow
 ranked_workflow = pathlib.Path(".github/workflows/ranked-target.yml").read_text()
-candidate_workflow = pathlib.Path(".github/workflows/candidate.yml").read_text()
+wave_workflow = pathlib.Path(".github/workflows/rank-wave.yml").read_text()
+ranked_validate = pathlib.Path(".github/workflows/validate-ranked.yml").read_text()
+assert not pathlib.Path(".github/workflows/candidate.yml").exists()
 assert "uses: ./.github/workflows/ranked-target.yml" in pipeline_workflow
-assert "uses: ./.github/workflows/build.yml" in candidate_workflow
-assert "actions: write" not in candidate_workflow and "contents: write" not in candidate_workflow
-assert "actions: write" not in build_workflow and "contents: write" not in build_workflow
-assert "actions: write" not in build_arch_workflow and "contents: write" not in build_arch_workflow
-assert ranked_workflow.count("actions: write") == 1
-assert "actions: write" in ranked_workflow.split("  controller:\n", 1)[1]
-assert "contents: write" not in ranked_workflow
-assert "scripts/ranked_controller.py execute" in ranked_workflow
-assert "scripts/ranked_controller.py prepare" in candidate_workflow
-assert "scripts/ranked_controller.py project" in build_workflow
+assert "uses: ./.github/workflows/plan-build.yml" in pipeline_workflow
+assert "uses: ./.github/workflows/build.yml" in ranked_workflow
+assert "uses: ./.github/workflows/rank-wave.yml" in ranked_workflow
+for workflow in (ranked_workflow, wave_workflow, plan_workflow, build_workflow, build_arch_workflow, ranked_validate):
+    assert "actions: write" not in workflow and "contents: write" not in workflow
+assert "scripts/ranked_waves.py evaluate" in wave_workflow
+assert "scripts/ranked_waves.py project" in build_workflow
+assert "secrets: inherit" not in ranked_validate
+assert "validation: true" in ranked_validate and "Verify Real Validation APK" in ranked_validate
+assert "Production APK signing requires main" in build_arch_workflow
 for workflow_path in workflow_dir.glob("*.yml"):
     if workflow_path.name == "validate.yml":
         continue
     workflow = workflow_path.read_text()
     assert "actions/" + "setup-java@" not in workflow, workflow_path
     assert "prefix-dev/" + "setup-pixi@" not in workflow, workflow_path
-for workflow in (pipeline_workflow, build_workflow, build_arch_workflow, fdroid_workflow):
+for workflow in (pipeline_workflow, plan_workflow, build_workflow, build_arch_workflow, fdroid_workflow):
     assert "uses: ./.github/actions/setup-toolchain" in workflow
 assert "fromJSON(needs.plan.outputs.matrix)" in pipeline_workflow
-assert "blocked_count: ${{ steps.plan.outputs.blocked_count }}" in pipeline_workflow
-assert "blocked_count=$(jq '.blocked | length'" in pipeline_workflow
+assert "blocked_count: ${{ steps.plan.outputs.blocked_count }}" in plan_workflow
+assert "blocked_count=$(jq '.blocked | length'" in plan_workflow
 assert "target(s) were blocked during planning" in pipeline_workflow
 assert "fail-fast: false" in pipeline_workflow
 assert "publish_release.py" in pipeline_workflow
@@ -305,7 +308,7 @@ assert "pendingDetails" in pipeline_workflow
 assert "pipeline-summary.json" in pipeline_workflow
 assert "/usr/bin/python3 scripts/ci_summary.py" in pipeline_workflow
 assert "scripts/ci_summary.py release" in pipeline_workflow
-assert "Summarize Build Plan" in pipeline_workflow
+assert "Summarize Build Plan" in plan_workflow
 assert "fdroid-publication-summary" in pipeline_workflow
 assert "release-publication" in pipeline_workflow
 assert "publication_artifact: release-publication" in pipeline_workflow
@@ -313,7 +316,7 @@ assert "fdroid_release_gate.py" in pipeline_workflow
 assert "Pipeline Health" in pipeline_workflow
 assert "actions/upload-artifact@v7" in build_workflow
 assert "actions/upload-artifact@v7" in build_arch_workflow
-assert "name: result-${{ matrix.variant.resultKey }}" in build_arch_workflow
+assert "name: wave-metadata-${{ inputs.wave_scope }}--${{ matrix.variant.resultKey }}" in build_arch_workflow
 assert "write-variant-failure.py" in build_arch_workflow
 assert "Summarize Source Candidate" in build_workflow
 assert "Summarize Stock" in build_arch_workflow
@@ -359,7 +362,7 @@ assert "uses: ./.github/workflows/fdroid.yml" in watch_workflow
 assert "APKEDITOR_VERSION=${APKEDITOR_VERSION:-1.4.9}" in pathlib.Path("utils.sh").read_text()
 
 # The publishing pipeline must never accept a dev packaging plan.
-assert "PACKAGING_PROFILE: release" in pipeline_workflow
+assert "PACKAGING_PROFILE: release" in plan_workflow
 assert "PACKAGING_PROFILE: release" in build_arch_workflow
 assert '.packagingProfile == "release" and all(.desired[]; .packagingProfile == "release")' in pipeline_workflow
 assert 'Package job requires a release plan' in build_arch_workflow
