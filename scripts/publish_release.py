@@ -369,6 +369,7 @@ def state_entry(item: dict[str, Any], row: dict[str, Any], asset: dict[str, Any]
     return {
         "inputId": row["inputId"],
         "target": item["target"],
+        "packageName": item.get("packageName", ""),
         "arch": item["arch"],
         "mode": item["mode"],
         "version": version,
@@ -659,6 +660,8 @@ def main() -> None:
             "resultKey": result_key,
             "variantKey": variant_key,
             "target": item["target"],
+            "packageName": item.get("packageName", ""),
+            "sha256": str(row.get("sha256", "")).upper(),
             "arch": item["arch"],
             "mode": item["mode"],
             "version": str(row.get("version") or item.get("version", "")),
