@@ -150,7 +150,15 @@ def source_diagnostics(lines: list[str], exit_code: str) -> dict[str, Any]:
             record(m.group(1), m.group(2), "wrong-abi", f"standalone APK cannot derive {m.group(2)}", status="rejected", priority=85)
             continue
 
-        if "signature mismatch" in line.lower():
+        if ("Quarantining" in line and "stock" in line and "version mismatch" not in line
+                or "Cross-source stock fingerprint disagreement" in line
+                or "stock failed security validation" in line):
+            record(current_provider, current_arch, "stock-security-rejected", line, status="rejected", priority=110)
+            continue
+        if re.search(r"OutOfMemoryError|No space left on device|Killed process", line, re.I):
+            record(current_provider, current_arch, "resource-exhausted", line, priority=120)
+            continue
+        if "signature mismatch" in line.lower() or "stock failed pinned signature verification" in line:
             provider = current_provider or "unknown"
             m = re.search(r"\(([^/()]+)/[^()]+\)", line)
             if m:
@@ -184,6 +192,8 @@ def source_diagnostics(lines: list[str], exit_code: str) -> dict[str, Any]:
     # Prefer a security or payload-identity rejection over generic metadata
     # outages when a concise top-level reason is needed.
     rank = {
+        "stock-security-rejected": 110,
+        "resource-exhausted": 120,
         "signer-mismatch": 100,
         "wrong-abi": 90,
         "version-mismatch": 70,
@@ -204,7 +214,7 @@ def source_diagnostics(lines: list[str], exit_code: str) -> dict[str, Any]:
         "schemaVersion": 1,
         "stage": "source",
         "category": category,
-        "failureClass": "security" if category == "signer-mismatch" else "source",
+        "failureClass": "security" if category in {"signer-mismatch", "stock-security-rejected"} else "infrastructure" if category == "resource-exhausted" else "source",
         "reason": reason,
         "rootReason": root_reason,
         "providerAttempts": provider_rows,

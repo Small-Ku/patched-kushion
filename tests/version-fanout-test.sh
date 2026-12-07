@@ -178,7 +178,7 @@ for candidate in graph['abiVersionRanking']['universal']:
     v = current['source'][0]['arches'][0]['variants'][0]
     row = dict(schemaVersion=1, key=v['resultKey'], variantKey=v['key'], inputId=v['inputId'],
         target='Fixture', arch='universal', mode='apk', version=candidate['version'],
-        status='failed', failed=True, category='patch-incompatible', failureClass='compatibility')
+        status='failed', failed=True, category='source-unavailable', failureClass='source')
     rejected[row['key']] = (row, None)
 exhausted = next_ranked_wave(graph, [only], rejected, target='Fixture')
 assert not exhausted['source'] and exhausted['dispositions'][0]['status'] == 'exhausted'

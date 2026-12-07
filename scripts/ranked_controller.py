@@ -142,7 +142,32 @@ def validate_run(row: dict, *, run_id: int, sha: str, repository: str, workflow:
     if workflow == CHILD_WORKFLOW:
         require(row.get("event") == "workflow_dispatch" and (row.get("actor") or {}).get("login") == "github-actions[bot]", "unexpected candidate workflow actor/event")
     else:
-        require(row.get("event") in {"schedule", "workflow_dispatch"} and row.get("status") == "in_progress", "parent Update is not active")
+        require(row.get("event") in {"schedule", "workflow_dispatch"}, "unexpected parent workflow event")
+        if row.get("status") != "in_progress":
+            raise ParentNotActive(row.get("status"))
+
+
+class ParentNotActive(ValueError):
+    def __init__(self, status: Any):
+        self.status = status
+        super().__init__(f"parent Update is not active (status={status!r})")
+
+
+def validate_parent(api: GitHub, *, run_id: int, sha: str, repository: str, attempt: int) -> None:
+    # The REST run status can lag the running controller job. Do not grant
+    # authority to a queued or completed run: require a fresh in_progress
+    # observation, keeping the exact run identity and event checks on each read.
+    delays = (2, 4, 8, None)
+    for delay in delays:
+        try:
+            validate_run(api.run(run_id), run_id=run_id, sha=sha, repository=repository,
+                         workflow=PARENT_WORKFLOW, attempt=attempt)
+            return
+        except ParentNotActive as exc:
+            if delay is None or exc.status not in ("queued", "requested", "waiting", "pending"):
+                raise
+            print(f"Parent run {run_id}: {exc.status}; rechecking in {delay}s", flush=True)
+            time.sleep(delay)
 
 
 def expected_variants(candidate: dict, target: str) -> dict[str, dict]:
@@ -160,17 +185,58 @@ def source_rejection(graph: dict, version: str, arch: str, status: dict) -> bool
     return bool(providers) and providers <= explicit and not unsafe
 
 
+def source_outcome(graph: dict, version: str, arch: str, status: dict, coverage: dict) -> dict | None:
+    diagnostics = status.get("diagnostics") or {}
+    relevant = [r for r in diagnostics.get("providerAttempts", []) + diagnostics.get("events", [])
+                if r.get("arch") in {"", arch}]
+    categories = {r.get("category") for r in relevant}
+    if diagnostics.get("failureClass") == "security" or categories & {"signer-mismatch", "stock-security-rejected"}:
+        return dict(stage="source", category="signer-mismatch" if "signer-mismatch" in categories else "stock-security-rejected",
+                    failureClass="security", reason="source acquisition reported a security rejection")
+    if categories & {"resource-exhausted", "source-tooling-failed", "split-selection-failed"}:
+        return None
+    missing = set().union(*(coverage.get(key, []) for key in ("missingRequired", "missingDesired", "missingOptional")))
+    absent = (status.get("ready") is False and status.get("acquisitionOutcome") == "failed"
+              or status.get("ready") is True and arch in missing and arch not in coverage.get("available", []))
+    if absent and source_rejection(graph, version, arch, status):
+        return dict(stage="source", category="wrong-abi", failureClass="source",
+                    reason="all providers rejected the requested ABI/version")
+    known = {"metadata-unavailable", "metadata-request-failed", "payload-failed", "wrong-abi", "version-mismatch"}
+    if absent and categories & known and categories <= known | {"unknown"}:
+        return dict(stage="source", category="source-unavailable", failureClass="source",
+                    reason="no verified source acquired (" + ", ".join(sorted(categories & known)) + ")")
+    return None
+
+
+def missing_variant_outcome(graph: dict, version: str, arch: str, run: dict, source_status: dict, coverage: dict | None = None) -> dict:
+    # A successful workflow may have stopped at source acquisition, before
+    # creating any Stock/Patch/Package jobs. Preserve the verified outcome.
+    if run.get("conclusion") == "success":
+        outcome = source_outcome(graph, version, arch, source_status, coverage or {})
+        if outcome:
+            return outcome
+    return dict(stage="source", category="candidate-no-result", failureClass="infrastructure",
+                reason="candidate run did not produce a verified result")
+
+
 def collect_child(api: GitHub, run_id: int, run: dict, candidate: dict, target: dict, graph: dict, results: Path, sources: Path) -> None:
     expected = expected_variants(candidate, target["target"])
     source_name = f"summary-source-{target['key']}--{candidate['versionKey']}"
     artifacts = api.artifacts(run_id)
     source_status = {}
+    coverage = {}
     if source_name in artifacts and not artifacts[source_name].get("expired"):
         folder = sources / str(run_id)
         api.download(run_id, source_name, folder)
         if (folder / "source-status.json").is_file():
             source_status = read(folder / "source-status.json")
             require(source_status.get("schemaVersion") == 1 and source_status.get("target") == target["target"] and source_status.get("version") == candidate["version"] and source_status.get("versionKey") == candidate["versionKey"], "source result identity mismatch")
+        if (folder / "source.json").is_file():
+            source = read(folder / "source.json")
+            require(source.get("schemaVersion") == 2 and source.get("target") == target["target"] and source.get("version") == candidate["version"], "source coverage identity mismatch")
+            if source.get("status") == "ready":
+                coverage = source.get("coverage") or {}
+
     for key, identity in expected.items():
         name = f"variant-{key}"
         destination = results / key
@@ -185,12 +251,19 @@ def collect_child(api: GitHub, run_id: int, run: dict, candidate: dict, target: 
             require((state == "ready" and asset is not None and row.get("failed") is not True and row.get("skipped") is not True)
                     or (state == "failed" and row.get("failed") is True and row.get("skipped") is not True)
                     or (state == "skipped" and row.get("skipped") is True and row.get("failed") is not True), "invalid child result state")
-            if run.get("conclusion") == "success" and row.get("status") in {"failed", "skipped"} and row.get("failureClass") == "input" and source_rejection(graph, candidate["version"], identity["arch"], source_status):
-                row.update(category="wrong-abi", failureClass="source")
-                write(destination / "result.json", row)
+            if run.get("conclusion") == "success" and state in {"failed", "skipped"} and row.get("failureClass") == "input":
+                outcome = source_outcome(graph, candidate["version"], identity["arch"], source_status, coverage)
+                # Only the explicit missing-source marker or a proven ABI
+                # rejection can reinterpret a generic input failure. A Stock
+                # or Patch failure on an available source is not an outage.
+                source_skip = (row.get("category") in {"patch-unavailable", "patch-required-unavailable"}
+                               and str(row.get("reason", "")).startswith("No configured stock source could acquire "))
+                if outcome and (source_skip or outcome["category"] == "wrong-abi" or outcome["failureClass"] == "security"):
+                    row.update(outcome)
+                    write(destination / "result.json", row)
             continue
-        rejected = run.get("conclusion") == "success" and source_rejection(graph, candidate["version"], identity["arch"], source_status)
-        write(destination / "result.json", {**identity, "schemaVersion": 1, "status": "failed", "failed": True, "stage": "source", "category": "wrong-abi" if rejected else "candidate-no-result", "failureClass": "source" if rejected else "infrastructure", "reason": "all providers rejected the requested ABI/version" if rejected else "candidate run did not produce a verified result", "compatibility": candidate["compatibility"], "traversalIndex": candidate["traversalIndex"]})
+        outcome = missing_variant_outcome(graph, candidate["version"], identity["arch"], run, source_status, coverage)
+        write(destination / "result.json", {**identity, "schemaVersion": 1, "status": "failed", "failed": True, **outcome, "compatibility": candidate["compatibility"], "traversalIndex": candidate["traversalIndex"]})
 
 
 def execute(api: GitHub, target: dict, graph: dict, *, parent_id: int, parent_attempt: int, sha: str, plan_digest: str, graph_digest: str, force: bool, root: Path, poll_seconds: int = 15) -> None:
@@ -210,7 +283,7 @@ def execute(api: GitHub, target: dict, graph: dict, *, parent_id: int, parent_at
             if wave["reused"]:
                 continue
             break
-        validate_run(api.run(parent_id), run_id=parent_id, sha=sha, repository=api.repo, workflow=PARENT_WORKFLOW, attempt=parent_attempt)
+        validate_parent(api, run_id=parent_id, sha=sha, repository=api.repo, attempt=parent_attempt)
         pending = {}
         for candidate in wave["source"]:
             keys = [v["key"] for b in candidate["arches"] for v in b["variants"]]
@@ -268,7 +341,7 @@ def main() -> None:
     target = target_plan(plan, a.target_key, repo)
     validate_graph(graph, target)
     require(a.parent_run_id and a.parent_attempt and a.parent_run_id > 0 and a.parent_attempt > 0, "invalid parent run")
-    validate_run(api.run(a.parent_run_id), run_id=a.parent_run_id, sha=sha, repository=repo, workflow=PARENT_WORKFLOW, attempt=a.parent_attempt)
+    validate_parent(api, run_id=a.parent_run_id, sha=sha, repository=repo, attempt=a.parent_attempt)
     if a.command == "prepare":
         require(sha256(a.plan) == a.plan_digest.upper() and sha256(a.graph) == a.graph_digest.upper(), "parent handoff digest mismatch")
         branches = candidate_branches(graph, target, a.version, json.loads(a.variant_keys))

@@ -74,6 +74,18 @@ LOG
 python3 scripts/build_diagnostics.py patch --log "$tmp/patch-infra.log" --exit-code 1 --json "$tmp/patch-infra.json" >/dev/null
 jq -e '.category == "network-failed" and .failureClass == "infrastructure"' "$tmp/patch-infra.json" >/dev/null
 
+# Security and resource failures must not be hidden by metadata outages.
+cat > "$tmp/source-security.log" <<'LOG'
+[+] Traversing 'arm64-v8a' source DAG node 'apkpure'
+utils.sh [-] Quarantining stock artifact from 'apkpure': package mismatch, expected 'com.example', got 'com.other'
+utils.sh [i] DAG payload node 'apkpure' failed: version='1.0' arch='arm64-v8a'
+LOG
+python3 scripts/build_diagnostics.py source --log "$tmp/source-security.log" --exit-code 1 --json "$tmp/source-security.json" >/dev/null
+jq -e '.failureClass == "security" and .category == "stock-security-rejected"' "$tmp/source-security.json" >/dev/null
+printf '%s\n' 'No space left on device' >> "$tmp/source-security.log"
+python3 scripts/build_diagnostics.py source --log "$tmp/source-security.log" --exit-code 1 --json "$tmp/source-resource.json" >/dev/null
+jq -e '.failureClass == "infrastructure" and .category == "resource-exhausted" and any(.events[]; .category == "stock-security-rejected")' "$tmp/source-resource.json" >/dev/null
+
 # Missing logs still yield a deterministic generic classification.
 python3 scripts/build_diagnostics.py patch --log "$tmp/missing.log" --exit-code 7 --json "$tmp/missing.json" >/dev/null
 jq -e '.category == "patch-failed" and .reason == "patch stage exited 7"' "$tmp/missing.json" >/dev/null

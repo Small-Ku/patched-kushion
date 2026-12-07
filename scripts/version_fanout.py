@@ -165,10 +165,10 @@ def collect(graph: dict[str, Any], statuses_root: Path, arches: list[Any], *, pr
 
 
 def candidate_rejected(row: dict[str, Any]) -> bool:
-    """Advance only after an explicit candidate-specific rejection.
+    """Advance on explicit incompatibility or a confirmed acquisition failure.
 
-    A generic unavailable input may be a provider outage. It is not proof of
-    ABI/version incompatibility and must not trigger an unbounded scan.
+    Source unavailability is local to this run, not compatibility evidence.
+    Unknown input, infrastructure, identity and security failures still stop.
     """
     status = row.get("status")
     if (status == "failed" and row.get("failed") is not True) or (status == "skipped" and row.get("skipped") is not True):
@@ -179,6 +179,7 @@ def candidate_rejected(row: dict[str, Any]) -> bool:
         ("compatibility", "patch-incompatible"),
         ("source", "wrong-abi"),
         ("source", "version-mismatch"),
+        ("source", "source-unavailable"),
         ("input", "wrong-abi"),
         ("input", "version-mismatch"),
     }
