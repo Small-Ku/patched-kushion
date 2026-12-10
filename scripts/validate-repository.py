@@ -230,6 +230,8 @@ for marker in (
     "- uses: actions/upload-artifact@v7",
 ):
     assert marker + "\n        if: steps.scope.outputs.build-patches != 'false'" in patch_job
+assert "uses: ./.github/actions/build-kushion-patches" in patch_job
+assert "uses: ./.github/actions/build-kushion-patches" not in repository_job
 assert "tests/" not in validate_workflow
 assert "scripts/validate-repository.sh" not in validate_workflow
 validate_runner = pathlib.Path("scripts/validate-repository.sh").read_text()

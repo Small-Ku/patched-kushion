@@ -163,7 +163,23 @@ for bad in ('', correct.replace('E: intent-filter', 'E: unrelated'), correct.rep
     except ValueError: pass
     else: raise AssertionError('missing/incorrect contract accepted')
 pipeline = Path('.github/workflows/pipeline.yml').read_text()
-assert pipeline.count('bash scripts/build-kushion-patches.sh') == 1
+action = Path('.github/actions/build-kushion-patches/action.yml').read_text()
+for caller in ('pipeline', 'validate', 'validate-ranked-real'):
+    workflow = Path(f'.github/workflows/{caller}.yml').read_text()
+    assert workflow.count('uses: ./.github/actions/build-kushion-patches') == 1
+    assert 'bash scripts/build-kushion-patches.sh' not in workflow
+assert action.count('bash scripts/build-kushion-patches.sh') == 1
+assert action.index('Restore Gradle Dependencies') < action.index('run: |') < action.index('Save Gradle Dependencies')
+assert action.count('~/.gradle/caches/modules-2/files-2.1') == 2
+assert action.count('~/.gradle/caches/modules-2/metadata-2.*') == 2
+assert 'export GRADLE_USER_HOME="$HOME/.gradle"' in action
+assert 'restore-keys:' not in action
+assert 'key: ${{ steps.dependencies.outputs.cache-primary-key }}' in action
+assert 'if: steps.dependencies.outputs.cache-hit != \'true\'' in action
+assert 'actions/cache/restore@v6' in action and 'actions/cache/save@v6' in action
+assert "'kushion-patches/**/*.gradle.kts'" in action and "'kushion-patches/gradle/**'" in action
+assert '--offline' not in action and 'continue-on-error:' not in action
+assert 'signing/' not in action and 'gradle.properties\n' not in action
 assert pipeline.index('Build Kushion Patches') < pipeline.index('Create Build Plan')
 assert '--kushion-patches "$RUNNER_TEMP/kushion-patches/kushion-patches.json"' in pipeline
 arch = Path('.github/workflows/build-arch.yml').read_text()

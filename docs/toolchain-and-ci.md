@@ -12,6 +12,8 @@ Android Build Tools remain Google SDK components rather than Conda packages. Pix
 
 The setup-pixi cache restores the locked environment and therefore avoids repeatedly downloading GraalVM/Python packages. This is not a persistent GraalJIT machine-code cache: each new JVM process still profiles and compiles hot code for that process. Long-running or batched JVM work can benefit from GraalJIT warm-up; cross-run reuse currently comes from dependency/tool/input caches rather than saved JIT code.
 
+The three hosted MPP build callers use `.github/actions/build-kushion-patches` to restore Gradle's downloaded dependency files and resolution metadata. The exact cache key includes the Gradle build declarations, version catalog and wrapper files. Gradle still runs the existing `test buildAndroid` tasks and the MPP handoff is generated on every build. The cache is saved after a successful build; it does not contain project build outputs, Gradle user properties, credentials or signing keys. A cold or incomplete dependency cache still requires repository access.
+
 ## Validation scope
 
 Every `Check Repository and Patches` run executes `Check Repository` under the locked Pixi toolchain.

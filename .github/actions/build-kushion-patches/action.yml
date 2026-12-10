@@ -1,0 +1,28 @@
+name: Build and Test Kushion Patches
+description: Restore Gradle dependencies, then build and test the patch bundle.
+runs:
+  using: composite
+  steps:
+    - name: Restore Gradle Dependencies
+      id: dependencies
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.gradle/caches/modules-2/files-2.1
+          ~/.gradle/caches/modules-2/metadata-2.*
+        key: kushion-gradle-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kushion-patches/**/*.gradle.kts', 'kushion-patches/**/gradle.properties', 'kushion-patches/gradle/**', 'kushion-patches/**/gradle.lockfile', 'kushion-patches/**/gradle/dependency-locks/**') }}
+
+    - name: Build and Test Kushion Patches
+      shell: bash
+      run: |
+        export GRADLE_USER_HOME="$HOME/.gradle"
+        bash scripts/build-kushion-patches.sh "$RUNNER_TEMP/kushion-patches"
+
+    - name: Save Gradle Dependencies
+      if: steps.dependencies.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ~/.gradle/caches/modules-2/files-2.1
+          ~/.gradle/caches/modules-2/metadata-2.*
+        key: ${{ steps.dependencies.outputs.cache-primary-key }}
