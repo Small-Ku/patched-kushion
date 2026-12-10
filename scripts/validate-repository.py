@@ -172,18 +172,20 @@ assert 'bash scripts/publish-fdroid-snapshot.sh "$site" "${{ steps.branch.output
 assert "submodules: true" not in build_workflow
 assert "submodules: true" not in build_arch_workflow
 ranked_workflow = pathlib.Path(".github/workflows/ranked-target.yml").read_text()
-candidate_workflow = pathlib.Path(".github/workflows/candidate.yml").read_text()
+evaluate_workflow = pathlib.Path(".github/workflows/evaluate-wave.yml").read_text()
+ranked_validation = pathlib.Path(".github/workflows/validate-ranked.yml").read_text() + pathlib.Path(".github/workflows/validate-ranked-real.yml").read_text()
 assert "uses: ./.github/workflows/ranked-target.yml" in pipeline_workflow
-assert "uses: ./.github/workflows/build.yml" in candidate_workflow
-assert "actions: write" not in candidate_workflow and "contents: write" not in candidate_workflow
-assert "actions: write" not in build_workflow and "contents: write" not in build_workflow
-assert "actions: write" not in build_arch_workflow and "contents: write" not in build_arch_workflow
-assert ranked_workflow.count("actions: write") == 1
-assert "actions: write" in ranked_workflow.split("  controller:\n", 1)[1]
-assert "contents: write" not in ranked_workflow
-assert "scripts/ranked_controller.py execute" in ranked_workflow
-assert "scripts/ranked_controller.py prepare" in candidate_workflow
+assert not pathlib.Path(".github/workflows/candidate.yml").exists()
+for workflow in (ranked_workflow, evaluate_workflow, build_workflow, build_arch_workflow, ranked_validation):
+    assert "actions: write" not in workflow and "contents: write" not in workflow
+    assert "parent_run_id" not in workflow and "run-id:" not in workflow
+assert "uses: ./.github/workflows/build.yml" in ranked_workflow
+assert "uses: ./.github/workflows/evaluate-wave.yml" in ranked_workflow
+assert "scripts/ranked_wave.py" in evaluate_workflow
 assert "scripts/ranked_controller.py project" in build_workflow
+assert "test_signing: true" in ranked_validation
+assert "secrets: inherit" not in ranked_validation
+assert "refs/heads/main" in pipeline_workflow
 for workflow_path in workflow_dir.glob("*.yml"):
     if workflow_path.name == "validate.yml":
         continue
@@ -310,10 +312,11 @@ assert "fdroid-publication-summary" in pipeline_workflow
 assert "release-publication" in pipeline_workflow
 assert "publication_artifact: release-publication" in pipeline_workflow
 assert "fdroid_release_gate.py" in pipeline_workflow
-assert "Pipeline Health" in pipeline_workflow
+assert "name: Check Publication Results" in pipeline_workflow
 assert "actions/upload-artifact@v7" in build_workflow
 assert "actions/upload-artifact@v7" in build_arch_workflow
-assert "name: result-${{ matrix.variant.resultKey }}" in build_arch_workflow
+assert "name: wave-result-${{ inputs.wave_key }}-${{ matrix.variant.resultKey }}" in build_arch_workflow
+assert "name: result-ranked-" in evaluate_workflow
 assert "write-variant-failure.py" in build_arch_workflow
 assert "Summarize Source Candidate" in build_workflow
 assert "Summarize Stock" in build_arch_workflow

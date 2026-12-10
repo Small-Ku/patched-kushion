@@ -31,7 +31,7 @@ on:
         required: false
         type: boolean
         default: false
-      parent_run_id:
+      wave_key:
         required: true
         type: string
       source_key:
@@ -43,6 +43,9 @@ on:
       stock_policy_hash:
         required: true
         type: string
+      test_signing:
+        type: boolean
+        default: false
       force_build:
         required: false
         type: boolean
@@ -171,7 +174,7 @@ jobs:
         if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && (inputs.source_strategy == 'stock-cache' || (inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit != 'true'))
         uses: actions/download-artifact@v8
         with:
-          name: source-${{ inputs.target_key }}-graph
+          name: source-${{ inputs.wave_key }}-graph
           path: source-discovery
 
       - name: Recover Source After Planner Cache Race
@@ -393,7 +396,7 @@ jobs:
         if: steps.stock_need.outputs.needed == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: stock-${{ inputs.branch_key }}
+          name: stock-${{ inputs.wave_key }}-${{ inputs.branch_key }}
           path: stock-result/
           if-no-files-found: error
           retention-days: 2
@@ -436,7 +439,7 @@ jobs:
         if: steps.variant.outputs.reuse != 'true'
         uses: actions/download-artifact@v8
         with:
-          name: stock-${{ inputs.branch_key }}
+          name: stock-${{ inputs.wave_key }}-${{ inputs.branch_key }}
           path: stock-input
 
       - name: Read Stock Status
@@ -458,8 +461,26 @@ jobs:
             echo "Stock stage rejected this candidate; patching is intentionally skipped."
           fi
 
+      - name: Set Up Validation Signing Toolchain
+        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && inputs.test_signing
+        uses: ./.github/actions/setup-toolchain
+
+      - name: Download Test Signing Provider
+        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && inputs.test_signing
+        uses: actions/download-artifact@v8
+        with:
+          name: test-bcprov-${{ github.run_attempt }}
+          path: test-bcprov
+
+      - name: Generate Ephemeral Validation Identity
+        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && inputs.test_signing
+        env:
+          BCPROV_JAR: ${{ github.workspace }}/test-bcprov/bcprov.jar
+        shell: bash
+        run: scripts/generate-package-identity.sh --output-dir signing/package --alias patched-kushion-validation --signer patched-kushion-validation --dname 'CN=APK Validation Only'
+
       - name: Load APK Signing Identity
-        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true'
+        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && inputs.test_signing != true && github.ref == 'refs/heads/main'
         env:
           APK_PATCHER_KEYSTORE_B64: ${{ secrets.APK_PATCHER_KEYSTORE_B64 }}
           APK_APKSIGNER_KEYSTORE_B64: ${{ secrets.APK_APKSIGNER_KEYSTORE_B64 }}
@@ -492,6 +513,9 @@ jobs:
           if [ -f stock-input/stock.standalone-selection.json ]; then
             selection_sha=$(sha256sum stock-input/stock.standalone-selection.json | awk '{print toupper($1)}')
             actual=$(printf '%s\n%s\n' "$actual" "$selection_sha" | sha256sum | awk '{print toupper($1)}')
+          fi
+          if [ '${{ inputs.test_signing }}' = true ]; then
+            set -a; source signing/package/package.env; set +a
           fi
           # Bind the actual BKS input as well as the existing PKCS#12 boundary.
           # Never emit raw signer configuration or private key material.
@@ -526,8 +550,9 @@ jobs:
         shell: bash
         run: scripts/cache_handoff.py patch --root patch-result --target '${{ inputs.target }}' --version '${{ inputs.version }}' --arch '${{ inputs.arch }}' --mode '${{ matrix.variant.mode }}' --profile '${{ matrix.variant.patchProfileHash }}'
 
+      # Validation already initialized Pixi before generating the test identity.
       - name: Set Up Locked Toolchain
-        if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true')
+        if: inputs.test_signing != true && steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true')
         uses: ./.github/actions/setup-toolchain
 
       - name: Restore Patch Prebuilt Cache
@@ -548,8 +573,6 @@ jobs:
         with:
           name: kushion-patches
           path: kushion-patches-handoff
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ inputs.parent_run_id }}
 
       - name: Verify Planned Kushion Patches
         if: steps.variant.outputs.reuse != 'true' && steps.stock_status.outputs.ready == 'true' && (inputs.force_build == true || steps.patch_cache.outputs.cache-hit != 'true') && matrix.variant.kushionPatches != null
@@ -584,7 +607,13 @@ jobs:
           APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
           APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
           APK_SIGNER_NAME: ${{ secrets.APK_SIGNER_NAME }}
-        run: scripts/capture-build-stage.sh patch-result/patch-stage.log ./build.sh config.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ '${{ inputs.test_signing }}' = true ]; then
+            set -a; source signing/package/package.env; set +a
+          fi
+          scripts/capture-build-stage.sh patch-result/patch-stage.log ./build.sh config.toml
 
       - name: Remove Signing Files
         if: always()
@@ -707,7 +736,7 @@ jobs:
         if: ${{ always() && steps.variant.outputs.reuse != 'true' }}
         uses: actions/upload-artifact@v7
         with:
-          name: patch-${{ matrix.variant.resultKey }}
+          name: patch-${{ inputs.wave_key }}-${{ matrix.variant.resultKey }}
           path: patch-result/
           if-no-files-found: error
           retention-days: 2
@@ -762,7 +791,7 @@ jobs:
         if: steps.variant.outputs.reuse != 'true'
         uses: actions/download-artifact@v8
         with:
-          name: patch-${{ matrix.variant.resultKey }}
+          name: patch-${{ inputs.wave_key }}-${{ matrix.variant.resultKey }}
           path: patch-input
 
       - name: Read Patch Status
@@ -811,11 +840,25 @@ jobs:
         if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: stock-${{ inputs.branch_key }}
+          name: stock-${{ inputs.wave_key }}-${{ inputs.branch_key }}
           path: stock-input
 
+      - name: Download Test Signing Provider
+        if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true' && inputs.test_signing
+        uses: actions/download-artifact@v8
+        with:
+          name: test-bcprov-${{ github.run_attempt }}
+          path: test-bcprov
+
+      - name: Generate Ephemeral Validation Identity
+        if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true' && inputs.test_signing
+        env:
+          BCPROV_JAR: ${{ github.workspace }}/test-bcprov/bcprov.jar
+        shell: bash
+        run: scripts/generate-package-identity.sh --output-dir signing/package --alias patched-kushion-validation --signer patched-kushion-validation --dname 'CN=APK Validation Only'
+
       - name: Load APK Signing Identity
-        if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
+        if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true' && inputs.test_signing != true && github.ref == 'refs/heads/main'
         env:
           APK_PATCHER_KEYSTORE_B64: ${{ secrets.APK_PATCHER_KEYSTORE_B64 }}
           APK_APKSIGNER_KEYSTORE_B64: ${{ secrets.APK_APKSIGNER_KEYSTORE_B64 }}
@@ -852,7 +895,13 @@ jobs:
           APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
           APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
           APK_SIGNER_NAME: ${{ secrets.APK_SIGNER_NAME }}
-        run: ./build.sh config.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ '${{ inputs.test_signing }}' = true ]; then
+            set -a; source signing/package/package.env; set +a
+          fi
+          ./build.sh config.toml
 
       - name: Save Reused Build Result
         if: steps.variant.outputs.reuse == 'true'
@@ -904,7 +953,7 @@ jobs:
         if: always() && hashFiles('build-result/result.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: variant-${{ matrix.variant.resultKey }}
+          name: wave-variant-${{ inputs.wave_key }}-${{ matrix.variant.resultKey }}
           path: build-result/
           if-no-files-found: error
           retention-days: 2
@@ -914,7 +963,7 @@ jobs:
         if: always() && hashFiles('build-result/result.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: result-${{ matrix.variant.resultKey }}
+          name: wave-result-${{ inputs.wave_key }}-${{ matrix.variant.resultKey }}
           path: build-result/result.json
           if-no-files-found: error
           retention-days: 2

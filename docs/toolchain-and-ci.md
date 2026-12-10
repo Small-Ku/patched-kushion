@@ -14,7 +14,7 @@ The setup-pixi cache restores the locked environment and therefore avoids repeat
 
 ## Validation scope
 
-Every Validate run executes Verify Repository under the locked Pixi toolchain.
+Every `Check Repository and Patches` run executes `Check Repository` under the locked Pixi toolchain.
 Build and Test Kushion Patches additionally compiles/tests the MPP and prepares Knit artwork when patch inputs, shared tooling, the validation workflow, or unknown paths change.
 The Patch job's first step after checkout compares the checked-out tree with the PR base or the push event's previous commit, fetching only the specific base if needed.
 It uses an explicit list of audited repository-only inputs in `scripts/validation_scope.py`; F-Droid, stock acquisition, packaging and their repository tests do not require a redundant MPP build.
@@ -40,10 +40,10 @@ Each Package job uploads a tiny `result-*` metadata artifact independently of th
 
 ## Final pipeline summary
 
-`Pipeline Health` downloads only the build plan and compact Source/Variant/Release/F-Droid metadata. `scripts/ci_summary.py pipeline` produces both a Markdown job summary and `pipeline-summary.json`, retained as a small artifact for later diagnosis or automation.
+`Check Publication Results` downloads only the build plan and compact Source/Variant/Release/F-Droid metadata. `scripts/ci_summary.py pipeline` produces both a Markdown job summary and `pipeline-summary.json`, retained as a small artifact for later diagnosis or automation.
 
 The final summary contains stage results, outcome counts, newly published Release assets, failed source candidates, F-Droid changes, and the full pending-required table. A failure such as `PENDING_COUNT=2` is therefore accompanied by the two actual variant keys and their reasons rather than requiring a search through matrix logs. Pending rows distinguish the logical required version from the best-progress candidate that was actually attempted. A separate candidate-attempt table then shows every observed declared/forward-probe version, its compatibility class, furthest stage, structured category/class, reason, and relevant provider rejections. `pipeline-summary.json` retains the same history in `pending[].candidateAttempts` and the flattened `pendingAttempts` list for automation.
 
 The summary renderer intentionally uses the Ubuntu runner's built-in Python and only the standard library. This is a recovery boundary: if the Pixi/GraalVM bootstrap itself fails, the final job should still be able to explain the workflow failure. Build, signing, source, release, and F-Droid logic continue to use the Pixi-locked environment.
 
-Candidate incompatibility remains data until publication evaluation. Failure handoffs use explicit categories (for example `wrong-abi`, `patch-incompatible`, `network-failed`, or `stock-failed`) plus a broader failure class so compatibility/input failures can be distinguished from infrastructure/tooling failures without parsing raw logs again. Runner/toolchain infrastructure failures remain failures. The final health job fails once when planning/build infrastructure, Release/F-Droid publication, or a required publication variant is incomplete; optional auto-discovered architectures do not become required solely because they were probed.
+Candidate incompatibility remains data until publication evaluation. Failure handoffs use explicit categories (for example `wrong-abi`, `patch-incompatible`, `network-failed`, or `stock-failed`) plus a broader failure class so compatibility/input failures can be distinguished from infrastructure/tooling failures without parsing raw logs again. Runner/toolchain infrastructure failures remain failures. The final publication check fails once when planning/build infrastructure, Release/F-Droid publication, or a required publication variant is incomplete; optional auto-discovered architectures do not become required solely because they were probed.

@@ -31,6 +31,31 @@ from pathlib import Path
 
 build = Path('.github/workflows/build.yml').read_text()
 arch = Path('.github/workflows/build-arch.yml').read_text()
+# Patch validation initializes the locked toolchain before test-key generation.
+# setup-pixi cannot be invoked twice on the same runner.
+patch = arch.split('\n  patch:\n', 1)[1].split('\n  package:\n', 1)[0]
+assert '&& inputs.test_signing\n        uses: ./.github/actions/setup-toolchain' in patch
+assert 'name: Set Up Locked Toolchain\n        if: inputs.test_signing != true &&' in patch
+assert patch.count('uses: ./.github/actions/setup-toolchain') == 2
+
+# The test signing provider is public, pinned by the existing digest check,
+# fetched once in the test plan and handed off to both test signing jobs.
+real_test = Path('.github/workflows/validate-ranked-real.yml').read_text()
+assert "key: patched-kushion-test-bcprov-v1-${{ hashFiles('scripts/ensure-bcprov.sh') }}" in real_test
+assert 'path: ${{ runner.temp }}/test-bcprov-cache/patched-kushion' in real_test
+assert 'provider=$(scripts/ensure-bcprov.sh)' in real_test
+assert 'BCPROV_JAR="$PWD/test-bcprov/bcprov.jar" scripts/ensure-bcprov.sh' in real_test
+assert 'name: test-bcprov-${{ github.run_attempt }}' in real_test
+assert 'path: test-bcprov/bcprov.jar' in real_test
+assert arch.count('name: test-bcprov-${{ github.run_attempt }}') == 2
+for stage, status in ((patch, 'stock_status'), (arch.split('\n  package:\n',1)[1], 'patch_status')):
+    condition = f"if: steps.variant.outputs.reuse != 'true' && steps.{status}.outputs.ready == 'true' && inputs.test_signing"
+    assert 'name: Download Test Signing Provider\n        ' + condition in stage
+    assert 'name: Generate Ephemeral Validation Identity\n        ' + condition in stage
+    assert stage.index('Download Test Signing Provider') < stage.index('Generate Ephemeral Validation Identity')
+    assert 'BCPROV_JAR: ${{ github.workspace }}/test-bcprov/bcprov.jar' in stage
+
+
 # Pruning, normal source restore/save and stock fallback must agree on the
 # implementation fingerprint, including every out-of-line source adapter.
 source_hashes = [

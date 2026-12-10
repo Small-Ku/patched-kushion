@@ -13,7 +13,10 @@ expected = {
     ".github/workflows/build-arch.yml": "Build Architecture",
     ".github/workflows/fdroid.yml": "Publish F-Droid",
     ".github/workflows/fdroid-watch.yml": "Check F-Droid Apps",
-    ".github/workflows/validate.yml": "Validate",
+    ".github/workflows/validate.yml": "Check Repository and Patches",
+    ".github/workflows/validate-ranked.yml": "Test Candidate Scheduling",
+    ".github/workflows/validate-ranked-real.yml": "Test APK Build",
+    ".github/workflows/evaluate-wave.yml": "Select Next Candidates",
 }
 for filename, name in expected.items():
     first = Path(filename).read_text(encoding="utf-8").splitlines()[0]

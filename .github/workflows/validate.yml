@@ -1,4 +1,4 @@
-name: Validate
+name: Check Repository and Patches
 
 on:
   push:
@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: validate-${{ github.workflow }}-${{ github.ref }}
+  # Keep the original concurrency key independent of the workflow display name.
+  group: validate-Validate-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   scripts-and-config:
-    name: Verify Repository
+    name: Check Repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -23,7 +24,7 @@ jobs:
       - name: Set Up Locked Toolchain
         uses: ./.github/actions/setup-toolchain
 
-      - name: Validate Locked Repository
+      - name: Check Repository with Pixi
         run: pixi run ci-validate
 
   kushion-patches:

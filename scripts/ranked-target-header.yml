@@ -1,0 +1,89 @@
+name: Rank Target
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      target_key:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      versions:
+        required: true
+        type: string
+      arches:
+        required: true
+        type: string
+      forward_compatibility:
+        required: true
+        type: boolean
+      plan_artifact:
+        type: string
+        default: variant-build-plan
+      test_signing:
+        type: boolean
+        default: false
+      validation:
+        type: boolean
+        default: false
+      force_build:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  discover:
+    name: Discover / ${{ inputs.target }}
+    runs-on: ubuntu-24.04
+    env:
+      PATCHED_KUSHION_CACHE_DIR: ${{ github.workspace }}/.patched-kushion-cache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/setup-toolchain
+        if: inputs.validation != true
+      - uses: actions/cache@v6
+        if: inputs.validation != true
+        with:
+          path: ${{ env.PATCHED_KUSHION_CACHE_DIR }}/tools
+          key: patched-kushion-tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('utils.sh') }}
+          restore-keys: |
+            patched-kushion-tools-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Discover Source DAG
+        if: inputs.validation != true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BUILD_TARGET: ${{ inputs.target }}
+          BUILD_VERSION: ${{ inputs.version }}
+          BUILD_SOURCE_VERSIONS_JSON: ${{ inputs.versions }}
+          BUILD_SOURCE_ONLY: "true"
+          BUILD_SOURCE_DISCOVERY_ONLY: "true"
+          BUILD_FORWARD_COMPATIBILITY: ${{ inputs.forward_compatibility }}
+          BUILD_MODE: apk
+          BUILD_SOURCE_OUTPUT_DIR: source-discovery
+          BUILD_SOURCE_ARCHES_JSON: ${{ inputs.arches }}
+        run: ./build.sh config.toml
+      - name: Load Validation Ranking
+        if: inputs.validation
+        uses: actions/download-artifact@v8
+        with:
+          name: validation-ranking
+          path: source-discovery
+      - name: Upload Ranking
+        uses: actions/upload-artifact@v7
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ github.run_attempt }}
+          path: source-discovery/source-graph.json
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 9

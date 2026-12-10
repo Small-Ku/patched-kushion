@@ -63,7 +63,9 @@ Keep workflow names short. Use these names:
 - `Build Variant`
 - `Publish F-Droid`
 - `Check F-Droid Apps`
-- `Validate`
+- `Check Repository and Patches`
+- `Test Candidate Scheduling`
+- `Test APK Build`
 
 Use an imperative verb for each step name. Examples are `Load Build State`,
-`Create Build Plan`, `Verify Repository`, and `Publish F-Droid Branch`.
+`Create Build Plan`, `Check Repository`, and `Publish F-Droid Branch`.

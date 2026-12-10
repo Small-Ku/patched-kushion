@@ -1,0 +1,103 @@
+name: Test Candidate Scheduling
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pipeline.yml'
+      - '.github/workflows/ranked-target.yml'
+      - '.github/workflows/evaluate-wave.yml'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/build-arch.yml'
+      - '.github/workflows/validate-ranked.yml'
+      - '.github/workflows/validate-ranked-real.yml'
+      - 'scripts/ranked*'
+      - 'scripts/generate-ranked-workflow.py'
+      - 'scripts/version_fanout.py'
+      - 'scripts/source_graph.py'
+      - 'scripts/build_diagnostics.py'
+      - 'scripts/cache_prune.py'
+      - 'scripts/cache_handoff.py'
+      - 'scripts/pipeline_plan.py'
+      - 'scripts/stock_cache.py'
+      - 'build.sh'
+      - 'utils.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+concurrency:
+  group: validate-ranked-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fixture-plan:
+    name: Prepare Scheduling Test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          android-tools: 'true'
+      - name: Build Small Validation APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          test -s "$ANDROID_JAR"
+          python3 scripts/ranked_wave_fixture.py setup --output fixture
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-plan
+          path: fixture/plan/build-plan.json
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-ranking
+          path: fixture/ranking/source-graph.json
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-apk
+          path: fixture/apk/
+          if-no-files-found: error
+          retention-days: 2
+
+  fixture:
+    name: Test Candidate Scheduling
+    needs: fixture-plan
+    uses: ./.github/workflows/ranked-target.yml
+    with:
+      target: WaveFixture
+      target_key: wavefixture
+      version: '3.0'
+      versions: '["3.0","2.0","1.0"]'
+      arches: '[]'
+      forward_compatibility: false
+      validation: true
+      plan_artifact: validation-plan
+
+  fixture-gate:
+    name: Check Scheduling Results
+    needs: fixture
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: variant-ranked-wavefixture-*
+          path: results
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wave-completion-wavefixture-${{ github.run_attempt }}-*
+          path: completions
+      - name: Check Fallback, Stop and Skip
+        run: python3 scripts/ranked_wave_fixture.py check --input results --completions completions

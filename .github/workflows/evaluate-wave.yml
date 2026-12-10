@@ -1,0 +1,114 @@
+name: Select Next Candidates
+
+on:
+  workflow_call:
+    inputs:
+      target_key:
+        type: string
+        required: true
+      wave:
+        type: string
+        required: true
+      previous:
+        type: string
+        default: ''
+      final:
+        type: boolean
+        default: false
+      plan_artifact:
+        type: string
+        default: variant-build-plan
+    outputs:
+      matrix:
+        value: ${{ jobs.evaluate.outputs.matrix }}
+      has_candidates:
+        value: ${{ jobs.evaluate.outputs.has_candidates }}
+      graph_digest:
+        value: ${{ jobs.evaluate.outputs.graph_digest }}
+      release_tag:
+        value: ${{ jobs.evaluate.outputs.release_tag }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.evaluate.outputs.matrix }}
+      has_candidates: ${{ steps.evaluate.outputs.has_candidates }}
+      graph_digest: ${{ steps.evaluate.outputs.graph_digest }}
+      release_tag: ${{ steps.evaluate.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.plan_artifact }}
+          path: wave-plan
+      - uses: actions/download-artifact@v8
+        with:
+          name: ranking-${{ inputs.target_key }}-${{ github.run_attempt }}
+          path: wave-ranking
+      - uses: actions/download-artifact@v8
+        if: inputs.previous != ''
+        with:
+          name: ranked-state-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.previous }}
+          path: wave-previous
+      - uses: actions/download-artifact@v8
+        if: inputs.previous != ''
+        with:
+          pattern: wave-variant-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}-*
+          path: wave-raw
+      - uses: actions/download-artifact@v8
+        if: inputs.previous != ''
+        with:
+          pattern: summary-source-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}-*
+          path: wave-sources
+      - uses: actions/download-artifact@v8
+        if: inputs.previous != ''
+        with:
+          pattern: wave-completion-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}-*
+          path: wave-completions
+      - name: Select Next Candidates
+        id: evaluate
+        env:
+          TARGET_KEY: ${{ inputs.target_key }}
+          PREVIOUS: ${{ inputs.previous }}
+          WAVE_PREFIX: ${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous=()
+          if [ -n "$PREVIOUS" ]; then previous=(--previous wave-previous/state.json --wave-prefix "$WAVE_PREFIX"); fi
+          python3 scripts/ranked_wave.py --plan wave-plan/build-plan.json --graph wave-ranking/source-graph.json --target-key "$TARGET_KEY" --output wave-output "${previous[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ranked-state-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}
+          path: wave-output/state.json
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('wave-output/variants/**/result.json') != ''
+        with:
+          name: variant-ranked-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}
+          path: wave-output/variants/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('wave-output/metadata/**/result.json') != ''
+        with:
+          name: result-ranked-${{ inputs.target_key }}-${{ github.run_attempt }}-${{ inputs.wave }}
+          path: wave-output/metadata/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 9
+      - name: Reject Unfinished Ranking
+        if: inputs.final && steps.evaluate.outputs.has_candidates == '1'
+        run: |
+          echo '::error::Ranked workflow capacity exhausted with pending candidates. Regenerate a larger DAG; no candidate was silently discarded.'
+          exit 1

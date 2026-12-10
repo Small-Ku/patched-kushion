@@ -23,6 +23,7 @@ permissions:
 jobs:
   plan:
     name: Plan
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -123,7 +124,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     permissions:
       contents: read
-      actions: write
+      actions: read
     uses: ./.github/workflows/ranked-target.yml
     with:
       target: ${{ matrix.target }}
@@ -138,7 +139,7 @@ jobs:
   release:
     name: Publish Release
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success'
+    if: always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -339,7 +340,7 @@ jobs:
       publication_artifact: release-publication
     secrets: inherit
   health:
-    name: Pipeline Health
+    name: Check Publication Results
     needs: [plan, build, release, check_fdroid, fdroid]
     if: always()
     runs-on: ubuntu-24.04
@@ -438,7 +439,7 @@ jobs:
           retention-days: 14
           compression-level: 9
 
-      - name: Evaluate Final Publication Health
+      - name: Check Final Publication Results
         if: always()
         shell: bash
         env:

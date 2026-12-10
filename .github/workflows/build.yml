@@ -18,7 +18,7 @@ on:
       release_tag:
         required: true
         type: string
-      parent_run_id:
+      wave_key:
         required: true
         type: string
       parent_attempt:
@@ -27,6 +27,12 @@ on:
       graph_digest:
         required: true
         type: string
+      test_signing:
+        type: boolean
+        default: false
+      validation:
+        type: boolean
+        default: false
       force_build:
         required: false
         type: boolean
@@ -38,6 +44,7 @@ permissions:
 
 jobs:
   discover:
+    if: inputs.validation != true
     name: Discover / ${{ inputs.target }}
     runs-on: ubuntu-24.04
     env:
@@ -67,8 +74,6 @@ jobs:
         with:
           name: ranking-${{ inputs.target_key }}-${{ inputs.parent_attempt }}
           path: parent-ranking
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ inputs.parent_run_id }}
 
       - name: Project Exact Source DAG
         env:
@@ -105,7 +110,7 @@ jobs:
       - name: Upload Source Discovery DAG
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}-graph
+          name: source-${{ inputs.wave_key }}-graph
           path: source-discovery/
           if-no-files-found: error
           retention-days: 2
@@ -168,7 +173,7 @@ jobs:
         if: matrix.candidate.allReusable != true && steps.source_cache.outputs.cache-hit != 'true'
         uses: actions/download-artifact@v8
         with:
-          name: source-${{ inputs.target_key }}-graph
+          name: source-${{ inputs.wave_key }}-graph
           path: source-discovery
 
       - name: Acquire Version Source
@@ -225,7 +230,7 @@ jobs:
           else
             outcome=$([ -n "${ACQUISITION_EXIT_CODE:-}" ] && echo failed || echo skipped)
           fi
-          source_key='${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}'
+          source_key='${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}'
           category=""
           reason=""
           diagnostics='{}'
@@ -325,7 +330,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-meta
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-meta
           path: |
             source-result/*.json
             source-result/*.log
@@ -337,7 +342,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: summary-source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}
+          name: summary-source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}
           path: |
             source-result/source-status.json
             source-result/source.json
@@ -349,7 +354,7 @@ jobs:
         if: steps.status.outputs.ready == 'true' && hashFiles('source-result/common/**/*.apk') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-common
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-common
           path: source-result/common/
           if-no-files-found: error
           retention-days: 2
@@ -359,7 +364,7 @@ jobs:
         if: steps.status.outputs.ready == 'true' && hashFiles('source-upload/universal/*') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-universal
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-universal
           path: source-upload/universal/
           if-no-files-found: error
           retention-days: 2
@@ -369,7 +374,7 @@ jobs:
         if: steps.status.outputs.ready == 'true' && hashFiles('source-upload/arm64-v8a/*') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-arm64-v8a
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-arm64-v8a
           path: source-upload/arm64-v8a/
           if-no-files-found: error
           retention-days: 2
@@ -379,7 +384,7 @@ jobs:
         if: steps.status.outputs.ready == 'true' && hashFiles('source-upload/arm-v7a/*') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-arm-v7a
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-arm-v7a
           path: source-upload/arm-v7a/
           if-no-files-found: error
           retention-days: 2
@@ -389,7 +394,7 @@ jobs:
         if: steps.status.outputs.ready == 'true' && hashFiles('source-upload/x86_64/*') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-x86_64
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-x86_64
           path: source-upload/x86_64/
           if-no-files-found: error
           retention-days: 2
@@ -399,14 +404,14 @@ jobs:
         if: steps.status.outputs.ready == 'true' && hashFiles('source-upload/x86/*') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: source-${{ inputs.target_key }}--${{ matrix.candidate.versionKey }}-x86
+          name: source-${{ inputs.wave_key }}--${{ matrix.candidate.versionKey }}-x86
           path: source-upload/x86/
           if-no-files-found: error
           retention-days: 2
           compression-level: 0
 
   collect:
-    name: Fan Out / ${{ inputs.target }}
+    name: Select Build Variants / ${{ inputs.target }}
     needs: [discover, source]
     if: ${{ always() && needs.discover.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -422,14 +427,14 @@ jobs:
       - name: Download Source Discovery DAG
         uses: actions/download-artifact@v8
         with:
-          name: source-${{ inputs.target_key }}-graph
+          name: source-${{ inputs.wave_key }}-graph
           path: source-discovery
 
       - name: Download Source Node Statuses
         if: needs.source.result == 'success'
         uses: actions/download-artifact@v8
         with:
-          pattern: source-${{ inputs.target_key }}-*-meta
+          pattern: source-${{ inputs.wave_key }}-*-meta
           path: source-statuses
 
       - name: Seed Planner Source Statuses
@@ -439,6 +444,11 @@ jobs:
           if [ -d source-discovery/planner-statuses ]; then
             cp -a source-discovery/planner-statuses/. source-statuses/
           fi
+          while IFS= read -r -d '' status; do
+            jq --arg key '${{ inputs.wave_key }}' '.sourceKey = ($key + "--" + .versionKey)' "$status" > "$status.tmp"
+            mv "$status.tmp" "$status"
+          done < <(find source-statuses -name source-status.json -print0)
+
 
       - name: Build Version and Architecture Matrix
         id: matrix
@@ -484,7 +494,7 @@ jobs:
         if: hashFiles('reused-results/**/result.json') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: variant-reuse-${{ inputs.target_key }}
+          name: wave-variant-${{ inputs.wave_key }}-reuse
           path: reused-results/
           if-no-files-found: error
           retention-days: 2
@@ -509,9 +519,96 @@ jobs:
       variants: ${{ toJSON(matrix.entry.branch.variants) }}
       release_tag: ${{ inputs.release_tag }}
       optional: ${{ matrix.entry.branch.optional }}
-      parent_run_id: ${{ inputs.parent_run_id }}
+      wave_key: ${{ inputs.wave_key }}
+      test_signing: ${{ inputs.test_signing }}
       source_key: ${{ matrix.entry.sourceKey }}
       source_cache_key: ${{ matrix.entry.sourceCacheKey }}
       stock_policy_hash: ${{ matrix.entry.branch.stockPolicyHash }}
       force_build: ${{ inputs.force_build }}
     secrets: inherit
+
+  validate-handoff:
+    if: inputs.validation == true
+    name: Test Candidate Handoff / ${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    outputs:
+      candidate_outcome: ${{ steps.fixture.outcome }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: validation-apk
+          path: validation-input
+      - name: Materialize Controlled Candidate Outcome
+        id: fixture
+        continue-on-error: ${{ inputs.version == '1.0' }}
+        env:
+          TARGET: ${{ inputs.target }}
+          VERSION: ${{ inputs.version }}
+          ARCHES: ${{ inputs.arches }}
+        run: python3 scripts/ranked_wave_fixture.py candidate --input validation-input --output validation-output
+      - name: Verify Expected Fixture Outcome
+        env:
+          VERSION: ${{ inputs.version }}
+          OUTCOME: ${{ steps.fixture.outcome }}
+        run: |
+          if [ "$VERSION" = 1.0 ]; then
+            test "$OUTCOME" = failure
+          else
+            test "$OUTCOME" = success
+          fi
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('validation-output/variants/**/result.json') != ''
+        with:
+          name: wave-variant-${{ inputs.wave_key }}-fixture
+          path: validation-output/variants/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: summary-source-${{ inputs.wave_key }}-fixture
+          path: validation-output/source/
+          if-no-files-found: error
+          retention-days: 2
+
+  complete:
+    name: Record Candidate Completion / ${{ inputs.version }}
+    needs: [discover, source, collect, arch, validate-handoff]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Record Candidate Completion
+        env:
+          TARGET: ${{ inputs.target }}
+          VERSION: ${{ inputs.version }}
+          WAVE_KEY: ${{ inputs.wave_key }}
+          VALIDATION: ${{ inputs.validation }}
+          DISCOVER: ${{ needs.discover.result }}
+          SOURCE: ${{ needs.source.result }}
+          COLLECT: ${{ needs.collect.result }}
+          ARCH: ${{ needs.arch.result }}
+          FIXTURE: ${{ needs.validate-handoff.result }}
+          FIXTURE_OUTCOME: ${{ needs.validate-handoff.outputs.candidate_outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          conclusion=failure
+          if [ "$VALIDATION" = true ]; then
+            if [ "$FIXTURE" = success ] && [ "$FIXTURE_OUTCOME" = success ]; then conclusion=success; fi
+          elif [ "$DISCOVER" = success ] && [ "$COLLECT" = success ] &&
+               [[ "$SOURCE" = success || "$SOURCE" = skipped ]] &&
+               [[ "$ARCH" = success || "$ARCH" = skipped ]]; then
+            conclusion=success
+          fi
+          jq -n --arg target "$TARGET" --arg version "$VERSION" --arg waveKey "$WAVE_KEY" --arg conclusion "$conclusion" \
+            '{schemaVersion:1,target:$target,version:$version,waveKey:$waveKey,conclusion:$conclusion}' > candidate-completion.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wave-completion-${{ inputs.wave_key }}
+          path: candidate-completion.json
+          if-no-files-found: error
+          retention-days: 2

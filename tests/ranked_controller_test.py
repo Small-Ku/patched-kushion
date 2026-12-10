@@ -4,10 +4,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from ranked_controller import (GitHub, PARENT_WORKFLOW, CHILD_WORKFLOW, candidate_branches,
-    exact_graph, execute, source_rejection, validate_run, validate_parent, missing_variant_outcome, collect_child, write)
+from ranked_controller import (candidate_branches, exact_graph, source_rejection, missing_variant_outcome, write)
 from source_graph import rank_abi_versions
 from version_fanout import variant_for_version, version_key, candidate_rejected
 from publish_release import load_results
@@ -33,164 +31,15 @@ def fixture():
         abiVersionRanking=rank_abi_versions(VERSIONS[:-1], ["1.0"], [provider], branches))
     return target, graph
 
-def run_row(run_id):
-    child = run_id != PARENT
-    return dict(id=run_id, head_sha=SHA, head_branch="main", run_attempt=1,
-        path=CHILD_WORKFLOW if child else PARENT_WORKFLOW, head_repository={"full_name":REPO},
-        event="workflow_dispatch" if child else "schedule", actor={"login":"github-actions[bot]"},
-        status="completed" if child else "in_progress", conclusion="success" if child else None)
-
-class FixtureGitHub:
-    repo = REPO
-    def __init__(self, target, graph):
-        self.target, self.graph = target, graph
-        self.dispatched = []
-        self.results = {}
-    def run(self, run_id):
-        return run_row(run_id)
-    def dispatch(self, inputs):
-        self.dispatched.append(inputs)
-        run_id = PARENT + len(self.dispatched)
-        version = inputs["version"]
-        branches = candidate_branches(self.graph, self.target, version, json.loads(inputs["variant_keys"]))
-        artifacts = {}
-        for b in branches:
-            arch = b["arch"]
-            for variant in b["variants"]:
-                v = variant_for_version(variant, version, "declared" if version == "1.0" else "forward-probe", version_key(version), arch)
-                row = dict(schemaVersion=1, key=v["resultKey"], variantKey=v["key"], inputId=v["inputId"],
-                    target=self.target["target"], arch=arch, version=version, mode=v["mode"], status="ready")
-                if arch == "arm64-v8a" and version != "1.0":
-                    row.update(status="failed", failed=True, category="patch-incompatible", failureClass="compatibility")
-                elif arch == "arm-v7a":
-                    row.update(status="failed", failed=True, category="network-failed", failureClass="infrastructure")
-                else:
-                    row.update(assetName="fixture.apk", sha256=hashlib.sha256(b"test payload").hexdigest())
-                artifacts["variant-" + v["resultKey"]] = row
-        self.results[run_id] = artifacts
-        return run_id
-    def artifacts(self, run_id):
-        return {name:{"expired":False} for name in self.results[run_id]}
-    def download(self, run_id, name, destination):
-        row = self.results[run_id][name]
-        write(destination / "result.json", row)
-        if row["status"] == "ready":
-            (destination / row["assetName"]).write_bytes(b"test payload")
-
 class ControllerTest(unittest.TestCase):
     def setUp(self):
         self.target, self.graph = fixture()
-
-    def test_dispatch_rounds_and_results(self):
-        api = FixtureGitHub(self.target, self.graph)
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            execute(api, self.target, self.graph, parent_id=PARENT, parent_attempt=1, sha=SHA,
-                plan_digest="A"*64, graph_digest="B"*64, force=False, root=root, poll_seconds=0)
-            selected = [(r["version"], json.loads(r["variant_keys"])) for r in api.dispatched]
-            self.assertEqual(selected, [("5.0",["fixture--universal--apk"]), ("4.0",["fixture--arm64-v8a--apk","fixture--arm-v7a--apk"]),
-                ("3.0",["fixture--x86--apk"]), ("3.0",["fixture--arm64-v8a--apk"]), ("2.0",["fixture--arm64-v8a--apk"]), ("1.0",["fixture--arm64-v8a--apk"])])
-            self.assertEqual(len(load_results(root/"variants")), 7)
-            self.assertEqual(len(list((root/"metadata").rglob("result.json"))), 7)
-            dispositions = json.loads((root/"dispositions.json").read_text())
-            self.assertEqual({r["arch"]:r["status"] for r in dispositions}, {"universal":"ready","arm64-v8a":"ready","arm-v7a":"blocked","x86":"ready"})
-
-    def test_failed_child_preserves_verified_sibling(self):
-        api = FixtureGitHub(self.target, self.graph)
-        original = api.run
-        api.run = lambda run_id: {**original(run_id), "conclusion": "failure"} if run_id == 102 else original(run_id)
-        with tempfile.TemporaryDirectory() as td:
-            execute(api, self.target, self.graph, parent_id=PARENT, parent_attempt=1, sha=SHA,
-                plan_digest="A"*64, graph_digest="B"*64, force=False, root=Path(td), poll_seconds=0)
-            self.assertEqual(len(load_results(Path(td)/"variants")), 7)
-
-    def test_parent_and_child_identity(self):
-        for run_id in (PARENT,101):
-            row=run_row(run_id)
-            args=dict(run_id=run_id,sha=SHA,repository=REPO,workflow=row["path"],attempt=1)
-            validate_run(row,**args)
-            for field,value in [("head_sha","b"*40),("run_attempt",2),("head_branch","other"),("path","other.yml")]:
-                with self.assertRaisesRegex(ValueError,"identity"):
-                    validate_run({**row,field:value},**args)
-        with self.assertRaises(ValueError):
-            validate_run({**run_row(101),"actor":{"login":"other"}},run_id=101,sha=SHA,repository=REPO,workflow=CHILD_WORKFLOW,attempt=1)
-
-    def test_parent_status_rechecked_without_relaxing_identity(self):
-        api = FixtureGitHub(self.target, self.graph)
-        args = dict(run_id=PARENT, sha=SHA, repository=REPO, attempt=1)
-        with patch.object(api, "run", side_effect=[{**run_row(PARENT), "status":"queued"}, run_row(PARENT)]) as call, patch("ranked_controller.time.sleep") as sleep:
-            validate_parent(api, **args)
-            self.assertEqual(call.call_count, 2)
-            sleep.assert_called_once_with(2)
-        for invalid in ({"status":"completed"}, {"head_sha":"b"*40}, {"event":"push"}):
-            with patch.object(api, "run", return_value={**run_row(PARENT), **invalid}) as call, patch("ranked_controller.time.sleep") as sleep:
-                with self.assertRaises(ValueError):
-                    validate_parent(api, **args)
-                self.assertEqual(call.call_count, 1)
-                sleep.assert_not_called()
-        with patch.object(api, "run", return_value={**run_row(PARENT), "status":"queued"}) as call, patch("ranked_controller.time.sleep") as sleep:
-            with self.assertRaisesRegex(ValueError, "status='queued'"):
-                validate_parent(api, **args)
-            self.assertEqual(call.call_count, 4)
-            self.assertEqual([c.args[0] for c in sleep.call_args_list], [2,4,8])
-
-    def test_missing_variant_preserves_source_outcome(self):
-        status = dict(ready=False, acquisitionOutcome="failed", diagnostics={"failureClass":"source", "providerAttempts":[
-            {"arch":"arm64-v8a","provider":"apkpure","category":"payload-failed","status":"unavailable"},
-            {"arch":"arm64-v8a","provider":"aptoide","category":"version-mismatch","status":"rejected"}],
-            "events":[{"arch":"","category":"metadata-request-failed"}]})
-        def outcome(run=run_row(101)):
-            return missing_variant_outcome(self.graph,"5.0","arm64-v8a",run,status)
-        result=outcome()
-        self.assertEqual((result["category"],result["failureClass"]),("source-unavailable","source"))
-        self.assertTrue(candidate_rejected({**result,"status":"failed","failed":True}))
-        self.assertEqual(outcome({**run_row(101),"conclusion":"failure"})["category"],"candidate-no-result")
-        status["ready"]=True
-        self.assertEqual(outcome()["category"],"candidate-no-result")
-        status["diagnostics"]["events"].append({"arch":"arm64-v8a","category":"signer-mismatch"})
-        self.assertEqual(outcome()["failureClass"],"security")
-        self.assertFalse(candidate_rejected({**outcome(),"status":"failed","failed":True}))
-
-    def test_partial_source_advances_only_missing_abi(self):
-        api = FixtureGitHub(self.target, self.graph)
-        original_dispatch, original_download = api.dispatch, api.download
-        def dispatch(inputs):
-            run_id = original_dispatch(inputs)
-            if inputs["version"] == "4.0":
-                for row in api.results[run_id].values():
-                    if row["arch"] == "arm-v7a":
-                        row.pop("failed", None)
-                        row.update(status="skipped", skipped=True, failureClass="input", category="patch-unavailable",
-                                   reason="No configured stock source could acquire arm-v7a for com.example.fixture 4.0")
-                api.results[run_id]["summary-source-fixture--"+version_key("4.0")] = None
-            elif inputs["version"] == "3.0":
-                for row in api.results[run_id].values():
-                    if row["arch"] == "arm-v7a":
-                        row.pop("failed", None)
-                        row.pop("category", None)
-                        row.pop("failureClass", None)
-                        row.update(status="ready", assetName="fixture.apk",sha256=hashlib.sha256(b"test payload").hexdigest())
-            return run_id
-        def download(run_id,name,destination):
-            if name.startswith("summary-source-"):
-                write(destination/"source-status.json",dict(schemaVersion=1,target="Fixture",version="4.0",versionKey=version_key("4.0"),ready=True,acquisitionOutcome="success",diagnostics={"providerAttempts":[{"arch":"arm-v7a","provider":"apkpure","category":"payload-failed","status":"unavailable"}],"events":[]}))
-                write(destination/"source.json",dict(schemaVersion=2,target="Fixture",version="4.0",status="ready",coverage={"available":["arm64-v8a"],"missingDesired":["arm-v7a"]}))
-            else:
-                original_download(run_id,name,destination)
-        api.dispatch,api.download=dispatch,download
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td)
-            execute(api,self.target,self.graph,parent_id=PARENT,parent_attempt=1,sha=SHA,plan_digest="A"*64,graph_digest="B"*64,force=False,root=root,poll_seconds=0)
-            rows=load_results(root/"variants")
-            self.assertTrue(any(r["arch"]=="arm-v7a" and r["version"]=="4.0" and r["category"]=="source-unavailable" for r,_ in rows.values()))
-            self.assertTrue(any(r["arch"]=="arm-v7a" and r["version"]=="3.0" and r["status"]=="ready" for r,_ in rows.values()))
-            self.assertEqual(sum("fixture--arm-v7a--apk" in json.loads(d["variant_keys"]) for d in api.dispatched),2)
 
     def test_source_failure_safety_and_coverage(self):
         status=dict(ready=True,acquisitionOutcome="success",diagnostics={"events":[{"arch":"arm64-v8a","category":"payload-failed"}]})
         coverage={"available":["universal"],"missingDesired":["arm64-v8a"]}
         def outcome(arch="arm64-v8a"):
-            return missing_variant_outcome(self.graph,"5.0",arch,run_row(101),status,coverage)
+            return missing_variant_outcome(self.graph,"5.0",arch,{"conclusion":"success"},status,coverage)
         self.assertEqual(outcome()["category"],"source-unavailable")
         self.assertEqual(outcome("universal")["category"],"candidate-no-result")
         for category in ("split-selection-failed","resource-exhausted","source-tooling-failed","unexpected-identity-error","stock-security-rejected"):
@@ -199,6 +48,126 @@ class ControllerTest(unittest.TestCase):
             status["diagnostics"]["events"].pop()
         coverage["available"].append("arm64-v8a")
         self.assertEqual(outcome()["category"],"candidate-no-result")
+
+    def completion(self, root, candidate, conclusion='success', prefix='fixture-1-01'):
+        wave_key = f'{prefix}-{candidate["versionKey"]}'
+        marker = root / f'wave-completion-{wave_key}' / 'candidate-completion.json'
+        write(marker, dict(schemaVersion=1,target='Fixture',version=candidate['version'],waveKey=wave_key,conclusion=conclusion))
+        return marker
+
+    def test_wave_handoff_preserves_siblings_and_advances(self):
+        from ranked_wave import evaluate
+        from ranked_controller import expected_variants
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            first,state=evaluate({},self.target,self.graph,None,root/'empty',root/'empty',root/'first',completions=root/'completions',wave_prefix='fixture-1-01')
+            self.assertEqual({c['version'] for c in first},{'5.0','4.0','3.0'})
+            for c in state['source']:
+                self.completion(root/'completions',c)
+                for key,row in expected_variants(c,self.target['target']).items():
+                    row.update(schemaVersion=1,status='ready')
+                    if row['arch']=='arm64-v8a':
+                        # Missing variant; the source summary identifies the outage.
+                        write(root/'sources'/c['versionKey']/'source-status.json',dict(schemaVersion=1,target='Fixture',version=c['version'],versionKey=c['versionKey'],ready=True,acquisitionOutcome='success',diagnostics={'events':[dict(arch='arm64-v8a',category='payload-failed')]}))
+                        write(root/'sources'/c['versionKey']/'source.json',dict(schemaVersion=2,target='Fixture',version=c['version'],status='ready',coverage={'available':['arm-v7a'],'missingDesired':['arm64-v8a']}))
+                        continue
+                    if row['arch']=='arm-v7a':
+                        row.update(status='failed',failed=True,category='signing-failed',failureClass='security')
+                    else:
+                        payload=root/'raw'/key/'fixture.apk';payload.parent.mkdir(parents=True);payload.write_bytes(b'fixture bytes')
+                        row.update(assetName=payload.name,sha256=hashlib.sha256(payload.read_bytes()).hexdigest().upper())
+                    write(root/'raw'/key/'result.json',row)
+            second,ledger=evaluate({},self.target,self.graph,state,root/'raw',root/'sources',root/'second',completions=root/'completions',wave_prefix='fixture-1-01')
+            self.assertEqual([(c['version'],[b['arch'] for b in c['arches']]) for c in second],[('3.0',['arm64-v8a'])])
+            self.assertEqual({d['arch']:d['status'] for d in ledger['dispositions']},{'universal':'ready','arm64-v8a':'pending','arm-v7a':'blocked','x86':'ready'})
+            self.assertEqual(len(ledger['ledger']),4)
+            # The next wave sees previous verified results from metadata alone.
+            key,row=next(iter(expected_variants(ledger['source'][0],'Fixture').items()))
+            payload=root/'raw2'/key/'fixture.apk';payload.parent.mkdir(parents=True);payload.write_bytes(b'other bytes')
+            write(payload.parent/'result.json',{**row,'schemaVersion':1,'status':'ready','assetName':payload.name,'sha256':hashlib.sha256(payload.read_bytes()).hexdigest().upper()})
+            self.completion(root/'completions2',ledger['source'][0],prefix='fixture-1-02')
+            final,last=evaluate({},self.target,self.graph,ledger,root/'raw2',root/'empty',root/'third',completions=root/'completions2',wave_prefix='fixture-1-02')
+            self.assertEqual(final,[])
+            self.assertEqual(len(last['ledger']),5)
+            payload.write_bytes(b'tampered')
+            with self.assertRaises(SystemExit):
+                evaluate({},self.target,self.graph,ledger,root/'raw2',root/'empty',root/'tampered',completions=root/'completions2',wave_prefix='fixture-1-02')
+
+    def test_candidate_completion_isolation(self):
+        from ranked_wave import evaluate
+        from ranked_controller import expected_variants, read
+        import copy
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            def run(previous, label):
+                return evaluate({},self.target,self.graph,copy.deepcopy(previous),root/'raw',root/'sources',root/label,
+                    completions=root/'completions',wave_prefix='fixture-1-01')
+            _,initial=run(None,'initial')
+            self.assertEqual(len(initial['source']),3)
+            source_candidate=next(c for c in initial['source'] if any(b['arch']=='arm64-v8a' for b in c['arches']))
+            failing_candidate=next(c for c in initial['source'] if c['version']!=source_candidate['version'])
+            for c in initial['source']:
+                # Both failed and successful candidates report an unavailable source.
+                # The completion, not the existence of a source summary, determines
+                # whether a missing result is safe to treat as a source rejection.
+                write(root/'sources'/c['versionKey']/'source-status.json',dict(schemaVersion=1,target='Fixture',version=c['version'],versionKey=c['versionKey'],ready=False,acquisitionOutcome='failed',diagnostics={'events':[dict(arch='',category='payload-failed')]}))
+                self.completion(root/'completions',c,'failure' if c is failing_candidate else 'success')
+            _,state=run(initial,'isolated')
+            for c in initial['source']:
+                for key in expected_variants(c,'Fixture'):
+                    self.assertEqual(state['ledger'][key]['category'],'candidate-no-result' if c is failing_candidate else 'source-unavailable')
+            self.assertIn('arm64-v8a',[b['arch'] for c in state['source'] for b in c['arches']])
+            # A missing marker must fail closed even with plausible source evidence.
+            marker=self.completion(root/'completions',source_candidate)
+            marker.unlink()
+            _,state=run(initial,'missing')
+            for key in expected_variants(source_candidate,'Fixture'):
+                self.assertEqual(state['ledger'][key]['category'],'candidate-no-result')
+            marker=self.completion(root/'completions',source_candidate)
+            record=read(marker);record['waveKey']='another-attempt';write(marker,record)
+            with self.assertRaisesRegex(ValueError,'candidate completion identity mismatch'):
+                run(initial,'wrong-identity')
+
+    def test_single_completion_download_layout(self):
+        from ranked_wave import evaluate
+        from ranked_controller import expected_variants, read
+        import copy
+        import shutil
+        target = copy.deepcopy(self.target)
+        target['arches'] = [b for b in target['arches'] if b['arch'] == 'arm64-v8a']
+        graph = copy.deepcopy(self.graph)
+        graph['abiVersionRanking'] = {'arm64-v8a': graph['abiVersionRanking']['arm64-v8a']}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            def run(previous, label):
+                return evaluate({},target,graph,copy.deepcopy(previous),root/'raw',root/'sources',root/label,
+                    completions=root/'completions',wave_prefix='fixture-1-01')
+            _, initial = run(None,'initial')
+            self.assertEqual(len(initial['source']),1)
+            candidate = initial['source'][0]
+            write(root/'sources'/'source-status.json',dict(schemaVersion=1,target='Fixture',version=candidate['version'],versionKey=candidate['versionKey'],ready=False,acquisitionOutcome='failed',diagnostics={'events':[dict(arch='',category='payload-failed')]}))
+            marker = self.completion(root/'completions',candidate)
+            next_nested, nested = run(initial,'nested')
+            self.assertTrue(next_nested)
+            flat = root/'completions'/'candidate-completion.json'
+            marker.rename(flat)
+            next_flat, flat_state = run(initial,'flat')
+            self.assertEqual(next_flat,next_nested)
+            self.assertEqual(flat_state,nested)
+            result_key = next(iter(expected_variants(candidate,'Fixture')))
+            self.assertEqual(flat_state['ledger'][result_key]['category'],'source-unavailable')
+            # An identical record in both extraction layouts is ambiguous.
+            shutil.copyfile(flat,marker)
+            with self.assertRaisesRegex(ValueError,'duplicate candidate completion'):
+                run(initial,'duplicate')
+            marker.unlink()
+            record=read(flat);record['version']='unexpected';write(flat,record)
+            with self.assertRaisesRegex(ValueError,'candidate completion identity mismatch'):
+                run(initial,'wrong-version')
+            flat.unlink()
+            next_missing, missing = run(initial,'missing')
+            self.assertEqual(next_missing,[])
+            self.assertEqual(missing['ledger'][result_key]['category'],'candidate-no-result')
 
     def test_candidate_and_graph_identity(self):
         b = candidate_branches(self.graph,self.target,"4.0",["fixture--arm64-v8a--apk"])
@@ -221,15 +190,6 @@ class ControllerTest(unittest.TestCase):
         self.graph["versions"][0]["branchSources"].pop()
         status["diagnostics"]["events"].append({"arch":"","category":"metadata-request-failed"})
         self.assertFalse(source_rejection(self.graph,"5.0","x86",status))
-
-    def test_dispatch_exact_response(self):
-        api=GitHub(REPO)
-        with patch.object(api,"api",return_value={"workflow_run_id":123}) as call:
-            self.assertEqual(api.dispatch({"parent_run_id":"100"}),123)
-            self.assertEqual(call.call_args.args[1],{"ref":"main","inputs":{"parent_run_id":"100"}})
-        with patch.object(api,"api",return_value=None):
-            with self.assertRaisesRegex(ValueError,"run ID"):
-                api.dispatch({})
 
 if __name__ == "__main__":
     unittest.main()
