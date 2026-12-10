@@ -10,6 +10,7 @@ on:
       - '.github/workflows/build-arch.yml'
       - '.github/workflows/validate-ranked.yml'
       - '.github/workflows/validate-ranked-real.yml'
+      - '.github/actions/build-kushion-patches/**'
       - 'scripts/ranked*'
       - 'scripts/generate-ranked-workflow.py'
       - 'scripts/version_fanout.py'
@@ -51,7 +52,7 @@ jobs:
       - name: Build Kushion Patches
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/build-kushion-patches.sh "$RUNNER_TEMP/kushion-patches"
+        uses: ./.github/actions/build-kushion-patches
       - uses: actions/upload-artifact@v7
         with:
           name: kushion-patches
