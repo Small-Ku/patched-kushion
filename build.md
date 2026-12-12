@@ -1,7 +1,7 @@
-<!-- patched-kushion-generation:dbd329beb8ba4e18bf74ad08d7c31b5cf074cce1a3f124817e1906b9be8aa45b -->
-# Release 110
+<!-- patched-kushion-generation:d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf -->
+# Release 111
 
-Generation: `dbd329beb8ba4e18bf74ad08d7c31b5cf074cce1a3f124817e1906b9be8aa45b`
+Generation: `d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf`
 
 ## Preferred declared variants
 
@@ -26,10 +26,10 @@ Generation: `dbd329beb8ba4e18bf74ad08d7c31b5cf074cce1a3f124817e1906b9be8aa45b`
 - knitphotos--arm64-v8a--module: No configured stock source could acquire arm64-v8a for com.google.android.apps.photos 8.4.0.1038368332
 - knitphotos--universal--apk: stock variant unavailable
 - knitphotos--universal--module: stock variant unavailable
-- knitphotos--x86--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)
-- knitphotos--x86--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)
-- knitphotos--x86_64--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)
-- knitphotos--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)
+- knitphotos--x86--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
+- knitphotos--x86--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
+- knitphotos--x86_64--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
+- knitphotos--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knittube--universal--apk: stock variant unavailable
 - knittube--universal--module: stock variant unavailable
 - knittube--x86--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
