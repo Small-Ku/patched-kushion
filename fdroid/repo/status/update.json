@@ -1,0 +1,55 @@
+{
+  "/etc/issue.net": "Ubuntu 24.04.5 LTS",
+  "antiFeatures": {},
+  "apksigner": "/usr/local/lib/android/sdk/build-tools/36.0.0/apksigner",
+  "archivePolicy0": [],
+  "commandLine": [
+    "/home/runner/work/patched-kushion/patched-kushion/.pixi/envs/default/bin/fdroid update",
+    "--clean",
+    "--create-metadata",
+    "--delete-unknown",
+    "--pretty",
+    "--use-date-from-apk"
+  ],
+  "disabled": [],
+  "endTimestamp": 1797069922648,
+  "failedBuilds": {},
+  "jarsigner": "/home/runner/work/patched-kushion/patched-kushion/.pixi/envs/default/bin/jarsigner",
+  "keytool": "/home/runner/work/patched-kushion/patched-kushion/.pixi/envs/default/bin/keytool",
+  "needsUpdate": [
+    "de.kwoo.shion.instagram",
+    "de.kwoo.shion.messenger",
+    "de.kwoo.shion.music",
+    "de.kwoo.shion.photos",
+    "de.kwoo.shion.youtube"
+  ],
+  "noPackages": [
+    "app.revanced.android.gms",
+    "de.kwoo.shion.instagram",
+    "de.kwoo.shion.messenger",
+    "de.kwoo.shion.music",
+    "de.kwoo.shion.photos",
+    "de.kwoo.shion.youtube",
+    "io.nekohasekai.sfa"
+  ],
+  "noUpdateCheck": [
+    "app.revanced.android.gms",
+    "de.kwoo.shion.instagram",
+    "de.kwoo.shion.messenger",
+    "de.kwoo.shion.music",
+    "de.kwoo.shion.photos",
+    "de.kwoo.shion.youtube",
+    "io.nekohasekai.sfa"
+  ],
+  "stages": {
+    "delete_disabled_builds": 1797069853055,
+    "index.make repo": 1797069920228,
+    "prepare_apps repo": 1797069920226,
+    "process_apks": 1797069853055,
+    "read_added_date_from_all_apks": 1797069920226,
+    "remove_apks": 1797069920222,
+    "scan_repo_files": 1797069920221
+  },
+  "startTimestamp": 1797069852000,
+  "subcommand": "update"
+}

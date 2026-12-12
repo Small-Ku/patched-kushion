@@ -1,0 +1,20 @@
+Name: "KnitPhotos"
+Summary: "Photo library with per-account backup controls"
+Categories: ["Multimedia"]
+Description: |-
+  Organize, explore and back up your photo library with greater control over your backup preferences.
+
+  Features:
+  - Independent backup settings for each Google account.
+  - Control backup of folders within DCIM, including screenshots.
+  - Improved account switching and selected-account persistence.
+
+  Credits:
+  - Google — Original Google Photos application.
+  - De-Vanced contributors — Application patches (https://github.com/RookieEnough/De-Vanced).
+  - Kushion Patches and patched-kushion contributors — Knit branding and project-specific patches (https://github.com/Small-Ku/patched-kushion).
+  - Poly Haven — Knitted Fleece texture (CC0; https://polyhaven.com/a/knitted_fleece).
+
+  KnitPhotos is an independently distributed, modified version of Google Photos, not an official Google app.
+SourceCode: "https://github.com/Small-Ku/patched-kushion"
+IssueTracker: "https://github.com/Small-Ku/patched-kushion/issues"

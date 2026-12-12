@@ -1,0 +1,14 @@
+Name: "MicroG RE"
+Summary: "Google services compatibility for modified apps"
+Categories: ["System"]
+Description: |-
+  MicroG RE provides Google services compatibility for supported modified Android applications, including account sign-in.
+
+  Credits:
+  - microG Project Team — Original microG framework (https://microg.org/).
+  - MicroG RE and Morphe contributors — Upstream Android application and artwork (https://github.com/MorpheApp/MicroG-RE).
+
+  patched-kushion mirrors the original upstream APK without modification.
+SourceCode: "https://github.com/MorpheApp/MicroG-RE"
+CurrentVersion: "7.6.1"
+CurrentVersionCode: 255070337
