@@ -1,79 +1,79 @@
 {
   "artifactsByInputId": {
-    "36092a25fe16256cbb7ba69389fceb5b5ceb56cdc1b3c002a22ecf85ee5178da": {
-      "arch": "arm-v7a",
-      "assetId": 869503330,
-      "assetName": "knittube-morphe-module-v21.47.483-arm-v7a.zip",
+    "1fba6c2adce5efeff0810973eeb633f51deb64203e5b2e93ba6b51cc967866df": {
+      "arch": "arm64-v8a",
+      "assetId": 889624509,
+      "assetName": "knittube-morphe-v21.50.522-arm64-v8a.apk",
       "compatibility": "forward-compatible",
-      "inputId": "36092a25fe16256cbb7ba69389fceb5b5ceb56cdc1b3c002a22ecf85ee5178da",
-      "mode": "module",
-      "packageName": "",
-      "releaseTag": "111",
-      "sha256": "203EFA8BF1C9B1F900A26914AE2412C36F91DA1B709E696727A33F05CDB48508",
-      "target": "KnitTube",
-      "version": "21.47.483"
-    },
-    "3a491b844222436df86d9e45f0ca84d696cb238706521f451318f076a3833d4c": {
-      "arch": "arm-v7a",
-      "assetId": 869503036,
-      "assetName": "knittube-morphe-v21.47.483-arm-v7a.apk",
-      "compatibility": "forward-compatible",
-      "inputId": "3a491b844222436df86d9e45f0ca84d696cb238706521f451318f076a3833d4c",
+      "inputId": "1fba6c2adce5efeff0810973eeb633f51deb64203e5b2e93ba6b51cc967866df",
       "mode": "apk",
       "packageName": "de.kwoo.shion.youtube",
-      "releaseTag": "111",
-      "sha256": "C6A7804BC36F970B1EEC73585339422EF9AFAD302299E3D4382DFA0182BD08B1",
+      "releaseTag": "112",
+      "sha256": "97EA489C4CC11076DE7510AA8BDC729948C5F4F7B053B214BC9B1C5F43A5A70F",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
     },
-    "452617b16e28bdd98a3c16ba5b0731dc15392fc32a1f65f87df98696fc70a655": {
-      "arch": "arm64-v8a",
-      "assetId": 869503873,
-      "assetName": "knittube-morphe-module-v21.47.483-arm64-v8a.zip",
+    "2d37cfa3b3a46fbbb37e6b1e672060e345310f64ff4c26c0756c81908b994498": {
+      "arch": "arm-v7a",
+      "assetId": 889624215,
+      "assetName": "knittube-morphe-module-v21.50.522-arm-v7a.zip",
       "compatibility": "forward-compatible",
-      "inputId": "452617b16e28bdd98a3c16ba5b0731dc15392fc32a1f65f87df98696fc70a655",
+      "inputId": "2d37cfa3b3a46fbbb37e6b1e672060e345310f64ff4c26c0756c81908b994498",
       "mode": "module",
       "packageName": "",
-      "releaseTag": "111",
-      "sha256": "45FD12516BB0DFD2C83DD664052C97F12F55D71162628BB935D93C7B4A7A5FCB",
+      "releaseTag": "112",
+      "sha256": "561F73C6C32398CF5F74145B22FF294262234250D96821FFF433C54591A60E06",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
     },
-    "623ca8890adf9da7c592d2eab27dc2ca782bf28be28b81e83625490ebd7979be": {
-      "arch": "arm64-v8a",
-      "assetId": 869503622,
-      "assetName": "knittube-morphe-v21.47.483-arm64-v8a.apk",
+    "3797f504c926909f145347ed4a49b00ef343d854c60c25428afd8e9cf941c764": {
+      "arch": "arm-v7a",
+      "assetId": 889623874,
+      "assetName": "knittube-morphe-v21.50.522-arm-v7a.apk",
       "compatibility": "forward-compatible",
-      "inputId": "623ca8890adf9da7c592d2eab27dc2ca782bf28be28b81e83625490ebd7979be",
+      "inputId": "3797f504c926909f145347ed4a49b00ef343d854c60c25428afd8e9cf941c764",
       "mode": "apk",
       "packageName": "de.kwoo.shion.youtube",
-      "releaseTag": "111",
-      "sha256": "61EA08B1D835DE70843AD36B5482499C8003E72D7604FF7D480742B0D8461107",
+      "releaseTag": "112",
+      "sha256": "2B106C093B25EFD8B4C68C61F6BD90598DF03D4EFD78FDB5781D7EFA9FAD6EF6",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
+    },
+    "caf2b30c27b0619eb16b9349d6af8dc1578fe491b300a7a5796ea863ef1c0a1c": {
+      "arch": "arm64-v8a",
+      "assetId": 889624983,
+      "assetName": "knittube-morphe-module-v21.50.522-arm64-v8a.zip",
+      "compatibility": "forward-compatible",
+      "inputId": "caf2b30c27b0619eb16b9349d6af8dc1578fe491b300a7a5796ea863ef1c0a1c",
+      "mode": "module",
+      "packageName": "",
+      "releaseTag": "112",
+      "sha256": "E2E42719AAB55A1EAD59678ACADB25D75475AE06AF88609CF79E6935E4B05F37",
+      "target": "KnitTube",
+      "version": "21.50.522"
     }
   },
   "complete": false,
   "fallback": {},
   "forwardCompatible": {
     "knittube--arm-v7a--apk": {
-      "inputId": "3a491b844222436df86d9e45f0ca84d696cb238706521f451318f076a3833d4c",
-      "version": "21.47.483"
+      "inputId": "3797f504c926909f145347ed4a49b00ef343d854c60c25428afd8e9cf941c764",
+      "version": "21.50.522"
     },
     "knittube--arm-v7a--module": {
-      "inputId": "36092a25fe16256cbb7ba69389fceb5b5ceb56cdc1b3c002a22ecf85ee5178da",
-      "version": "21.47.483"
+      "inputId": "2d37cfa3b3a46fbbb37e6b1e672060e345310f64ff4c26c0756c81908b994498",
+      "version": "21.50.522"
     },
     "knittube--arm64-v8a--apk": {
-      "inputId": "623ca8890adf9da7c592d2eab27dc2ca782bf28be28b81e83625490ebd7979be",
-      "version": "21.47.483"
+      "inputId": "1fba6c2adce5efeff0810973eeb633f51deb64203e5b2e93ba6b51cc967866df",
+      "version": "21.50.522"
     },
     "knittube--arm64-v8a--module": {
-      "inputId": "452617b16e28bdd98a3c16ba5b0731dc15392fc32a1f65f87df98696fc70a655",
-      "version": "21.47.483"
+      "inputId": "caf2b30c27b0619eb16b9349d6af8dc1578fe491b300a7a5796ea863ef1c0a1c",
+      "version": "21.50.522"
     }
   },
-  "generation": "d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf",
+  "generation": "cdf2c42e1772427bfd1e49e60e68ee0a84fdbc90560798511ef33dc52350a822",
   "held": {
     "knittenger--arm64-v8a--apk": {
       "inputId": "b797a70b6c0d3e4ab57a76fdbe50a8998d4abcf1dcc923b9293040a055f437c9",
@@ -84,16 +84,16 @@
       "reason": "target publication group 'Knittenger' is incomplete"
     }
   },
-  "releaseTag": "111",
+  "releaseTag": "112",
   "schemaVersion": 1,
   "unavailable": {
     "knitphotos--arm-v7a--apk": {
       "inputId": "f74ae3472d809f0cb4a2217bac1a6288e7e35673b454ea898b9baca70841802c",
-      "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)"
+      "reason": "No configured stock source could acquire arm-v7a for com.google.android.apps.photos 8.4.0.1038368332"
     },
     "knitphotos--arm-v7a--module": {
       "inputId": "6b28f9265d629ec60381bc655b9b7d511fb28f19cc3efebaf7234d25eebfdfe0",
-      "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)"
+      "reason": "No configured stock source could acquire arm-v7a for com.google.android.apps.photos 8.4.0.1038368332"
     },
     "knitphotos--arm64-v8a--apk": {
       "inputId": "32ca6971a8eb616340b8540d750f06405c222dcbf6df93c5a0eb77262142879d",
@@ -128,371 +128,371 @@
       "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
     },
     "knittube--universal--apk": {
-      "inputId": "c79e40d93599358e7108b0f91e81ca920fd41219a50722996d6a57f1e80f46f0",
+      "inputId": "21c5ce4ba8ce3e174210234c70c640de7fe7d18cff1f8ca77ef6946374c0f062",
       "reason": "stock variant unavailable"
     },
     "knittube--universal--module": {
-      "inputId": "82fc0a8a6868fe55b2512a0cf8b85c03af1128badb4afbf988c3ebb33bd4e6e0",
+      "inputId": "60dd48eb7387d4c3d3a4f0b8d72b0febe1624477066e56641c7fe3151b4f8118",
       "reason": "stock variant unavailable"
     },
     "knittube--x86--apk": {
-      "inputId": "941ce811bb85347de920153fda6504ee43d00996167acb5a9dd99b1dbeb4d6d1",
+      "inputId": "7921edc78d5068c32ccca37e7845e3809f961979f30e2643b60851d05675e145",
       "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
     },
     "knittube--x86--module": {
-      "inputId": "44f7c3c395abde906870146d642f6470841fba3fd85e81599fdc6fc29fdae00e",
+      "inputId": "adc0948fe605a79d03502e302fb6923139b5b29bedebf5e56bfb850f92709b5d",
       "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
     },
     "knittube--x86_64--apk": {
-      "inputId": "f5bafea3859051032c812980461c4a86f6cc55472b14c6f5e7c6f3771f4e50f7",
+      "inputId": "edf10cecf96e3a923e5b1b69e71978d2720d5e60a9d73e69a6f252d45ce75922",
       "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
     },
     "knittube--x86_64--module": {
-      "inputId": "deb57016d3dfc7f0e131fa4106addb6b90bdb68253443194a497298cd36b91ea",
+      "inputId": "a05f7a011c0c7ede6cf8cb11bb049e281de6d2ff1adb4592b1c193ee9b172cf5",
       "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
     }
   },
   "variants": {
     "knitmusic--arm64-v8a--apk": {
       "arch": "arm64-v8a",
-      "assetId": 869491995,
+      "assetId": 889605763,
       "assetName": "knitmusic-morphe-v9.47.53-arm64-v8a.apk",
       "compatibility": "forward-compatible",
       "inputId": "adceef3df42d5309ab9a6b736a9f22c5c2897038a6f9b9e721aa8e4f861326e6",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "B90DA5D3CCC2421F8F37F062BE63AE02E4994A5F3A0CAD4D07840BDCFCFBA30B",
       "target": "KnitMusic",
       "version": "9.47.53"
     },
     "knitmusic--arm64-v8a--module": {
       "arch": "arm64-v8a",
-      "assetId": 869492260,
+      "assetId": 889606041,
       "assetName": "knitmusic-morphe-module-v9.47.53-arm64-v8a.zip",
       "compatibility": "forward-compatible",
       "inputId": "8694c667b7fc7d8c599cca3c2e9de74897a075cef174aa41cb9b602f0941c30f",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "04EAC1CFBE9CEFD90F2852B2CAA15802EF16B8402BADC89C7472B90B12695063",
       "target": "KnitMusic",
       "version": "9.47.53"
     },
     "knitphotos--arm-v7a--apk": {
       "arch": "arm-v7a",
-      "assetId": 869492622,
+      "assetId": 889606384,
       "assetName": "kouphotos-de-vanced-v7.98.0.1001971222-arm-v7a.apk",
       "compatibility": "forward-compatible",
       "inputId": "8ac0d766df20454260dc886f5c473c46fc3fcccece16fe7f05790f953b2264df",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "D7C33698A7475F408CC849F986E6FDB42C15EC57B7638C5AAFBCC70644CAF4C7",
       "target": "KnitPhotos",
       "version": "7.98.0.1001971222"
     },
     "knitphotos--arm-v7a--module": {
       "arch": "arm-v7a",
-      "assetId": 869493012,
+      "assetId": 889606812,
       "assetName": "kouphotos-de-vanced-module-v7.98.0.1001971222-arm-v7a.zip",
       "compatibility": "forward-compatible",
       "inputId": "bd27517fdaa06faa30522c3a707a774f1f4085e3612da1122f4e1745c30f7e13",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "E0EAE610381D229A77F12350520A45676FC7A556989BCF5A953A7DAFB786E196",
       "target": "KnitPhotos",
       "version": "7.98.0.1001971222"
     },
     "knitphotos--arm64-v8a--apk": {
       "arch": "arm64-v8a",
-      "assetId": 869493877,
+      "assetId": 889607578,
       "assetName": "kouphotos-de-vanced-v8.2.1.1030128190-arm64-v8a.apk",
       "compatibility": "forward-compatible",
       "inputId": "69206da88715b8325d298816ed85c630c5f168fb89b95e6cfee3256d6084feb4",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "220EAFD0B5EE2029B1CE3DD4C24056CDACDAEA9EEE1DA5FB3E51C9A833691FF4",
       "target": "KnitPhotos",
       "version": "8.2.1.1030128190"
     },
     "knitphotos--arm64-v8a--module": {
       "arch": "arm64-v8a",
-      "assetId": 869494101,
+      "assetId": 889608001,
       "assetName": "kouphotos-de-vanced-module-v8.2.1.1030128190-arm64-v8a.zip",
       "compatibility": "forward-compatible",
       "inputId": "e9986ce48af038cb5b1ef74a7995ac5c80e747307b7f6445bf89f57c73f50215",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "E4BCEE24E380807FBDE5213825377E76C0D27F96F1C2506BBACF8AF0AD44FCB8",
       "target": "KnitPhotos",
       "version": "8.2.1.1030128190"
     },
     "knitphotos--universal--apk": {
       "arch": "universal",
-      "assetId": 869494465,
+      "assetId": 889608833,
       "assetName": "knitphotos-de-vanced-v8.3.0.1032258758-universal.apk",
       "compatibility": "forward-compatible",
       "inputId": "b643c5e90887ccb774e672d93aa2a6c6766a1032964d6a09390d7f075c48e950",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "382A370F33916A2D9528E80A2A328C1630B47DEE79281871255F2AAC676A3EEC",
       "target": "KnitPhotos",
       "version": "8.3.0.1032258758"
     },
     "knitphotos--universal--module": {
       "arch": "universal",
-      "assetId": 869494970,
+      "assetId": 889609502,
       "assetName": "knitphotos-de-vanced-module-v8.3.0.1032258758-universal.zip",
       "compatibility": "forward-compatible",
       "inputId": "abb22aa63d6e416c673cf2aab9ca84a6aa161b600810b28a189d958832f61bb0",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "5209CA727E05413E97C4E064911B3B4C1DF5DA005E093DA3553512571F1110B6",
       "target": "KnitPhotos",
       "version": "8.3.0.1032258758"
     },
     "knitphotos--x86--apk": {
       "arch": "x86",
-      "assetId": 869495500,
+      "assetId": 889610147,
       "assetName": "kouphotos-de-vanced-v7.89.0.966319819-x86.apk",
       "compatibility": "forward-compatible",
       "inputId": "cc0f8deef6d8ed71f3b1719e47edcd766157518c08cf06b6fcbbab18eca0b0d0",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "4742A6D6E3D6305BF252DD57ABC45BEB974CDE614F480400DAC6E2467DFC498E",
       "target": "KnitPhotos",
       "version": "7.89.0.966319819"
     },
     "knitphotos--x86--module": {
       "arch": "x86",
-      "assetId": 869495880,
+      "assetId": 889610642,
       "assetName": "kouphotos-de-vanced-module-v7.89.0.966319819-x86.zip",
       "compatibility": "forward-compatible",
       "inputId": "35d3c8b5ad0bbc6148883050b91bc987797776f7b495f222b209b23456c5b0d2",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "73D347DCD0155DC6244D0030CBB435322DB892FA46B5606546D86ABC0297C2DD",
       "target": "KnitPhotos",
       "version": "7.89.0.966319819"
     },
     "knitphotos--x86_64--apk": {
       "arch": "x86_64",
-      "assetId": 869496286,
+      "assetId": 889611421,
       "assetName": "kouphotos-de-vanced-v7.89.0.966319819-x86_64.apk",
       "compatibility": "forward-compatible",
       "inputId": "66be1d6628ef6f1155a43382fd46a07e81505e08edd3522c72a191740fdb8644",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "BC5C0BCAFDA04B401B74CB79CF9369B73C476BDF7145D1AFE8B5CA8125E2C032",
       "target": "KnitPhotos",
       "version": "7.89.0.966319819"
     },
     "knitphotos--x86_64--module": {
       "arch": "x86_64",
-      "assetId": 869496607,
+      "assetId": 889611959,
       "assetName": "kouphotos-de-vanced-module-v7.89.0.966319819-x86_64.zip",
       "compatibility": "forward-compatible",
       "inputId": "7c1710abae2d1cf4080779cb90c59f23c755378ea2cd427201239bf3785980a6",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "B5ED2296B753DED1DF2983732475C1585C037CFEEB64B377C76F3D938C19D72F",
       "target": "KnitPhotos",
       "version": "7.89.0.966319819"
     },
     "knitstagram--arm64-v8a--apk": {
       "arch": "arm64-v8a",
-      "assetId": 869497056,
+      "assetId": 889612901,
       "assetName": "knitstagram-piko-v452.1.0.53.64-arm64-v8a.apk",
       "compatibility": "declared-primary",
       "inputId": "201daced9da3beb50a3901882016c62adb3d3ff22d6ec14db400e14937564313",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "3CF878DA0FCC8E56967E98F59D6C33D72BB0A738AC5A206216CA69FDD475712D",
       "target": "Knitstagram",
       "version": "452.1.0.53.64"
     },
     "knitstagram--arm64-v8a--module": {
       "arch": "arm64-v8a",
-      "assetId": 869497542,
+      "assetId": 889613671,
       "assetName": "knitstagram-piko-module-v452.1.0.53.64-arm64-v8a.zip",
       "compatibility": "declared-primary",
       "inputId": "bdf642961346da57aba8f17afff9cc4b7e402c9b3e41b2cb193afefd6d321d59",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "82DE278164E61533C34D550AAFCB9E74AB49F1CE2594F873A367AA4E783AD8C9",
       "target": "Knitstagram",
       "version": "452.1.0.53.64"
     },
     "knittenger--arm-v7a--apk": {
       "arch": "arm-v7a",
-      "assetId": 869498299,
+      "assetId": 889614554,
       "assetName": "knittenger-de-vanced-v589.0.0.118.98-arm-v7a.apk",
       "compatibility": "forward-compatible",
       "inputId": "5ceabf898926d6c2d9708fc6c6e4226149f2aebf9599751b649509b4f23dea08",
       "mode": "apk",
       "packageName": "de.kwoo.shion.messenger",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "25619B44439DD0C315C4A40E82EB38163C47083FD4D9C720502D9A2EC24F8D24",
       "target": "Knittenger",
       "version": "589.0.0.118.98"
     },
     "knittenger--arm-v7a--module": {
       "arch": "arm-v7a",
-      "assetId": 869498860,
+      "assetId": 889615186,
       "assetName": "knittenger-de-vanced-module-v589.0.0.118.98-arm-v7a.zip",
       "compatibility": "forward-compatible",
       "inputId": "08a6d0d2252c57d18ad0264fb3ef88ad0b3f3c16db92090b84a93c5cf8887328",
       "mode": "module",
       "packageName": "",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "2FC121ADF7B933E8B275F9DC836CD2AB469B355336595A15E28BAC0221D3AAED",
       "target": "Knittenger",
       "version": "589.0.0.118.98"
     },
     "knittenger--arm64-v8a--apk": {
       "arch": "arm64-v8a",
-      "assetId": 869499408,
+      "assetId": 889616677,
       "assetName": "knittenger-de-vanced-v589.0.0.118.98-arm64-v8a.apk",
       "compatibility": "forward-compatible",
       "inputId": "6947ab349ca75d378dd5c0cde87931e196215e87ff5b6bed7dd88ef93be703f7",
       "mode": "apk",
       "packageName": "de.kwoo.shion.messenger",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "84A5566F8A7FBC7E9134C423814675B3C0612618F9F3C069FF03C19D41DA2E9F",
       "target": "Knittenger",
       "version": "589.0.0.118.98"
     },
     "knittenger--arm64-v8a--module": {
       "arch": "arm64-v8a",
-      "assetId": 869499762,
+      "assetId": 889617325,
       "assetName": "knittenger-de-vanced-module-v589.0.0.118.98-arm64-v8a.zip",
       "compatibility": "forward-compatible",
       "inputId": "a21a305f1ac7178e063763cba39dcf9501d0c0de5f75b718dfa8f4a88719cd47",
       "mode": "module",
       "packageName": "",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "0596223052673AED57E843F71BB70DCED1AE2CCE0D9853DED93F4E89BC17333A",
       "target": "Knittenger",
       "version": "589.0.0.118.98"
     },
     "knittube--arm-v7a--apk": {
       "arch": "arm-v7a",
-      "assetId": 869503036,
-      "assetName": "knittube-morphe-v21.47.483-arm-v7a.apk",
+      "assetId": 889623874,
+      "assetName": "knittube-morphe-v21.50.522-arm-v7a.apk",
       "compatibility": "forward-compatible",
-      "inputId": "3a491b844222436df86d9e45f0ca84d696cb238706521f451318f076a3833d4c",
+      "inputId": "3797f504c926909f145347ed4a49b00ef343d854c60c25428afd8e9cf941c764",
       "mode": "apk",
       "packageName": "de.kwoo.shion.youtube",
-      "releaseTag": "111",
-      "sha256": "C6A7804BC36F970B1EEC73585339422EF9AFAD302299E3D4382DFA0182BD08B1",
+      "releaseTag": "112",
+      "sha256": "2B106C093B25EFD8B4C68C61F6BD90598DF03D4EFD78FDB5781D7EFA9FAD6EF6",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
     },
     "knittube--arm-v7a--module": {
       "arch": "arm-v7a",
-      "assetId": 869503330,
-      "assetName": "knittube-morphe-module-v21.47.483-arm-v7a.zip",
+      "assetId": 889624215,
+      "assetName": "knittube-morphe-module-v21.50.522-arm-v7a.zip",
       "compatibility": "forward-compatible",
-      "inputId": "36092a25fe16256cbb7ba69389fceb5b5ceb56cdc1b3c002a22ecf85ee5178da",
+      "inputId": "2d37cfa3b3a46fbbb37e6b1e672060e345310f64ff4c26c0756c81908b994498",
       "mode": "module",
       "packageName": "",
-      "releaseTag": "111",
-      "sha256": "203EFA8BF1C9B1F900A26914AE2412C36F91DA1B709E696727A33F05CDB48508",
+      "releaseTag": "112",
+      "sha256": "561F73C6C32398CF5F74145B22FF294262234250D96821FFF433C54591A60E06",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
     },
     "knittube--arm64-v8a--apk": {
       "arch": "arm64-v8a",
-      "assetId": 869503622,
-      "assetName": "knittube-morphe-v21.47.483-arm64-v8a.apk",
+      "assetId": 889624509,
+      "assetName": "knittube-morphe-v21.50.522-arm64-v8a.apk",
       "compatibility": "forward-compatible",
-      "inputId": "623ca8890adf9da7c592d2eab27dc2ca782bf28be28b81e83625490ebd7979be",
+      "inputId": "1fba6c2adce5efeff0810973eeb633f51deb64203e5b2e93ba6b51cc967866df",
       "mode": "apk",
       "packageName": "de.kwoo.shion.youtube",
-      "releaseTag": "111",
-      "sha256": "61EA08B1D835DE70843AD36B5482499C8003E72D7604FF7D480742B0D8461107",
+      "releaseTag": "112",
+      "sha256": "97EA489C4CC11076DE7510AA8BDC729948C5F4F7B053B214BC9B1C5F43A5A70F",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
     },
     "knittube--arm64-v8a--module": {
       "arch": "arm64-v8a",
-      "assetId": 869503873,
-      "assetName": "knittube-morphe-module-v21.47.483-arm64-v8a.zip",
+      "assetId": 889624983,
+      "assetName": "knittube-morphe-module-v21.50.522-arm64-v8a.zip",
       "compatibility": "forward-compatible",
-      "inputId": "452617b16e28bdd98a3c16ba5b0731dc15392fc32a1f65f87df98696fc70a655",
+      "inputId": "caf2b30c27b0619eb16b9349d6af8dc1578fe491b300a7a5796ea863ef1c0a1c",
       "mode": "module",
       "packageName": "",
-      "releaseTag": "111",
-      "sha256": "45FD12516BB0DFD2C83DD664052C97F12F55D71162628BB935D93C7B4A7A5FCB",
+      "releaseTag": "112",
+      "sha256": "E2E42719AAB55A1EAD59678ACADB25D75475AE06AF88609CF79E6935E4B05F37",
       "target": "KnitTube",
-      "version": "21.47.483"
+      "version": "21.50.522"
     },
     "knittube--universal--apk": {
       "arch": "universal",
-      "assetId": 869500494,
+      "assetId": 889618038,
       "assetName": "knittube-morphe-v21.47.484-SECONDARY-universal.apk",
       "compatibility": "forward-compatible",
       "inputId": "f2b481cb16980f88e5e103dd065edb21f292ad3d49f038d9f48e289ef5f0eea0",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "CAB00658363226DFF9AA6BD15549BA7E6BA8A94CAF5AF998E7E2114CDD4A5A4A",
       "target": "KnitTube",
       "version": "21.47.484-SECONDARY"
     },
     "knittube--universal--module": {
       "arch": "universal",
-      "assetId": 869500979,
+      "assetId": 889619205,
       "assetName": "knittube-morphe-module-v21.47.484-SECONDARY-universal.zip",
       "compatibility": "forward-compatible",
       "inputId": "2bd0c933826ee806419285daf3b716eb6d0ddd8b6c73443353eb6f97e6127beb",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "F6076F26F8F7B241D79B7C4C6D87D3686BC733A4B5AB0C33183CC09E65004AA4",
       "target": "KnitTube",
       "version": "21.47.484-SECONDARY"
     },
     "knittube--x86--apk": {
       "arch": "x86",
-      "assetId": 869501528,
+      "assetId": 889620126,
       "assetName": "koutube-morphe-v21.04.223-x86.apk",
       "compatibility": "declared-primary",
       "inputId": "090b51e101f6446b7ba6e6c45bcc996434d614219e138eabc266828d85314d6f",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "E77BFC4FDE15CF3503EF109C0338F1C2CA77063175AD10A72CD3188A529D2003",
       "target": "KnitTube",
       "version": "21.04.223"
     },
     "knittube--x86--module": {
       "arch": "x86",
-      "assetId": 869501923,
+      "assetId": 889620540,
       "assetName": "koutube-morphe-module-v21.04.223-x86.zip",
       "compatibility": "declared-primary",
       "inputId": "0bf3c8ff2bd5bc8bcfc53a2651d7de998811d67ee244a19d88735d47cfe7a730",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "EDC509477AEF148E2FFE129BB0E73EE00CB53E3C76BB88722CBDC8447617A76C",
       "target": "KnitTube",
       "version": "21.04.223"
     },
     "knittube--x86_64--apk": {
       "arch": "x86_64",
-      "assetId": 869502330,
+      "assetId": 889621043,
       "assetName": "koutube-morphe-v21.04.223-x86_64.apk",
       "compatibility": "declared-primary",
       "inputId": "60f38abc9053568e3fd8de9fa7355a33843a908f3419b539854d18bded964e7b",
       "mode": "apk",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "8CE050396514D67A00536ACF60538B5F2607D741EC59153CE388E15AD4E05F33",
       "target": "KnitTube",
       "version": "21.04.223"
     },
     "knittube--x86_64--module": {
       "arch": "x86_64",
-      "assetId": 869502646,
+      "assetId": 889621589,
       "assetName": "koutube-morphe-module-v21.04.223-x86_64.zip",
       "compatibility": "declared-primary",
       "inputId": "b65416861d77c0444c1c49289088ada9f79162c36786c15b080681025f72651b",
       "mode": "module",
-      "releaseTag": "111",
+      "releaseTag": "112",
       "sha256": "AA81D35B5B49EA5F42A71EF02E87855B3AD31D215F076FAC2A350BD885C64124",
       "target": "KnitTube",
       "version": "21.04.223"

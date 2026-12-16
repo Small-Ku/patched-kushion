@@ -1,7 +1,7 @@
-<!-- patched-kushion-generation:d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf -->
-# Release 111
+<!-- patched-kushion-generation:cdf2c42e1772427bfd1e49e60e68ee0a84fdbc90560798511ef33dc52350a822 -->
+# Release 112
 
-Generation: `d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf`
+Generation: `cdf2c42e1772427bfd1e49e60e68ee0a84fdbc90560798511ef33dc52350a822`
 
 ## Preferred declared variants
 
@@ -9,10 +9,10 @@ Generation: `d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf`
 
 ## Preferred forward-compatible variants
 
-- knittube--arm-v7a--apk: `21.47.483`
-- knittube--arm-v7a--module: `21.47.483`
-- knittube--arm64-v8a--apk: `21.47.483`
-- knittube--arm64-v8a--module: `21.47.483`
+- knittube--arm-v7a--apk: `21.50.522`
+- knittube--arm-v7a--module: `21.50.522`
+- knittube--arm64-v8a--apk: `21.50.522`
+- knittube--arm64-v8a--module: `21.50.522`
 
 ## Compatible fallback variants
 
@@ -20,8 +20,8 @@ Generation: `d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf`
 
 ## Auto variants unavailable from current stock sources
 
-- knitphotos--arm-v7a--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)
-- knitphotos--arm-v7a--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed)
+- knitphotos--arm-v7a--apk: No configured stock source could acquire arm-v7a for com.google.android.apps.photos 8.4.0.1038368332
+- knitphotos--arm-v7a--module: No configured stock source could acquire arm-v7a for com.google.android.apps.photos 8.4.0.1038368332
 - knitphotos--arm64-v8a--apk: No configured stock source could acquire arm64-v8a for com.google.android.apps.photos 8.4.0.1038368332
 - knitphotos--arm64-v8a--module: No configured stock source could acquire arm64-v8a for com.google.android.apps.photos 8.4.0.1038368332
 - knitphotos--universal--apk: stock variant unavailable
@@ -55,7 +55,7 @@ Generation: `d51f8acf8a488173d5b1c8d3148dab0606247aab4eaa78e41f3b3e788a87e6cf`
 
 ## Compatible assets published this run
 
-- knittube--arm-v7a--apk @ `21.47.483`: `knittube-morphe-v21.47.483-arm-v7a.apk` (knittube--arm-v7a--apk--21.47.483-4d47f546)
-- knittube--arm-v7a--module @ `21.47.483`: `knittube-morphe-module-v21.47.483-arm-v7a.zip` (knittube--arm-v7a--module--21.47.483-4d47f546)
-- knittube--arm64-v8a--apk @ `21.47.483`: `knittube-morphe-v21.47.483-arm64-v8a.apk` (knittube--arm64-v8a--apk--21.47.483-4d47f546)
-- knittube--arm64-v8a--module @ `21.47.483`: `knittube-morphe-module-v21.47.483-arm64-v8a.zip` (knittube--arm64-v8a--module--21.47.483-4d47f546)
+- knittube--arm-v7a--apk @ `21.50.522`: `knittube-morphe-v21.50.522-arm-v7a.apk` (knittube--arm-v7a--apk--21.50.522-a3ee708d)
+- knittube--arm-v7a--module @ `21.50.522`: `knittube-morphe-module-v21.50.522-arm-v7a.zip` (knittube--arm-v7a--module--21.50.522-a3ee708d)
+- knittube--arm64-v8a--apk @ `21.50.522`: `knittube-morphe-v21.50.522-arm64-v8a.apk` (knittube--arm64-v8a--apk--21.50.522-a3ee708d)
+- knittube--arm64-v8a--module @ `21.50.522`: `knittube-morphe-module-v21.50.522-arm64-v8a.zip` (knittube--arm64-v8a--module--21.50.522-a3ee708d)
