@@ -32,10 +32,10 @@ Generation: `cdf2c42e1772427bfd1e49e60e68ee0a84fdbc90560798511ef33dc52350a822`
 - knitphotos--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knittube--universal--apk: stock variant unavailable
 - knittube--universal--module: stock variant unavailable
-- knittube--x86--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
-- knittube--x86--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
-- knittube--x86_64--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
-- knittube--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
+- knittube--x86--apk: stock variant unavailable
+- knittube--x86--module: stock variant unavailable
+- knittube--x86_64--apk: stock variant unavailable
+- knittube--x86_64--module: stock variant unavailable
 
 ## Held by publication policy
 
