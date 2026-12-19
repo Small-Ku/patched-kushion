@@ -1,5 +1,18 @@
 {
   "artifactsByInputId": {
+    "12b55c22182225bc896cd344060233b663a1429da04ca68817fbff040573c3bf": {
+      "arch": "arm64-v8a",
+      "assetId": 907675280,
+      "assetName": "knittenger-de-vanced-module-v591.1.0.72.94-arm64-v8a.zip",
+      "compatibility": "forward-compatible",
+      "inputId": "12b55c22182225bc896cd344060233b663a1429da04ca68817fbff040573c3bf",
+      "mode": "module",
+      "packageName": "",
+      "releaseTag": "112",
+      "sha256": "D12BC865CE0D4596BEC2BBAB0489125B19BA03911E7658A5FC3D72B5AE411EA5",
+      "target": "Knittenger",
+      "version": "591.1.0.72.94"
+    },
     "1fba6c2adce5efeff0810973eeb633f51deb64203e5b2e93ba6b51cc967866df": {
       "arch": "arm64-v8a",
       "assetId": 889624509,
@@ -52,6 +65,45 @@
       "target": "KnitTube",
       "version": "21.50.522"
     },
+    "45131374a4715e808b1a2435e897264277346fc88558c68c1230b685c008e786": {
+      "arch": "arm-v7a",
+      "assetId": 907674265,
+      "assetName": "knittenger-de-vanced-v591.1.0.72.94-arm-v7a.apk",
+      "compatibility": "forward-compatible",
+      "inputId": "45131374a4715e808b1a2435e897264277346fc88558c68c1230b685c008e786",
+      "mode": "apk",
+      "packageName": "de.kwoo.shion.messenger",
+      "releaseTag": "112",
+      "sha256": "B8695148B4E942C30935E286AAE9169C9C4766CB89E49A9C7D47DEBE495DE76A",
+      "target": "Knittenger",
+      "version": "591.1.0.72.94"
+    },
+    "a3ecaf74f8fea7c13c60c430a2d9026656a94cdfe448df4f6df86234eb0094a8": {
+      "arch": "arm64-v8a",
+      "assetId": 907675018,
+      "assetName": "knittenger-de-vanced-v591.1.0.72.94-arm64-v8a.apk",
+      "compatibility": "forward-compatible",
+      "inputId": "a3ecaf74f8fea7c13c60c430a2d9026656a94cdfe448df4f6df86234eb0094a8",
+      "mode": "apk",
+      "packageName": "de.kwoo.shion.messenger",
+      "releaseTag": "112",
+      "sha256": "1DFBF6CC16F8B24EFD9EC1815D1A91E3E910DFD93CCFA6D000A38B825CE18749",
+      "target": "Knittenger",
+      "version": "591.1.0.72.94"
+    },
+    "c8ca933eadf570da312b58499c6f403f77e6cd5078ca32fc5acebbfa3d466cf6": {
+      "arch": "arm-v7a",
+      "assetId": 907674535,
+      "assetName": "knittenger-de-vanced-module-v591.1.0.72.94-arm-v7a.zip",
+      "compatibility": "forward-compatible",
+      "inputId": "c8ca933eadf570da312b58499c6f403f77e6cd5078ca32fc5acebbfa3d466cf6",
+      "mode": "module",
+      "packageName": "",
+      "releaseTag": "112",
+      "sha256": "B2E1AD1733DBCB5B5FD6590FA39AB85EF13BB7D6484310397F1BECF0340F355F",
+      "target": "Knittenger",
+      "version": "591.1.0.72.94"
+    },
     "caf2b30c27b0619eb16b9349d6af8dc1578fe491b300a7a5796ea863ef1c0a1c": {
       "arch": "arm64-v8a",
       "assetId": 889624983,
@@ -82,6 +134,22 @@
   "complete": false,
   "fallback": {},
   "forwardCompatible": {
+    "knittenger--arm-v7a--apk": {
+      "inputId": "45131374a4715e808b1a2435e897264277346fc88558c68c1230b685c008e786",
+      "version": "591.1.0.72.94"
+    },
+    "knittenger--arm-v7a--module": {
+      "inputId": "c8ca933eadf570da312b58499c6f403f77e6cd5078ca32fc5acebbfa3d466cf6",
+      "version": "591.1.0.72.94"
+    },
+    "knittenger--arm64-v8a--apk": {
+      "inputId": "a3ecaf74f8fea7c13c60c430a2d9026656a94cdfe448df4f6df86234eb0094a8",
+      "version": "591.1.0.72.94"
+    },
+    "knittenger--arm64-v8a--module": {
+      "inputId": "12b55c22182225bc896cd344060233b663a1429da04ca68817fbff040573c3bf",
+      "version": "591.1.0.72.94"
+    },
     "knittube--arm-v7a--apk": {
       "inputId": "3797f504c926909f145347ed4a49b00ef343d854c60c25428afd8e9cf941c764",
       "version": "21.50.522"
@@ -100,16 +168,7 @@
     }
   },
   "generation": "cdf2c42e1772427bfd1e49e60e68ee0a84fdbc90560798511ef33dc52350a822",
-  "held": {
-    "knittenger--arm64-v8a--apk": {
-      "inputId": "b797a70b6c0d3e4ab57a76fdbe50a8998d4abcf1dcc923b9293040a055f437c9",
-      "reason": "target publication group 'Knittenger' is incomplete"
-    },
-    "knittenger--arm64-v8a--module": {
-      "inputId": "2d724c76f10694851f9112cda09af17b6e46cc8ffc24d85ba1c564e18357d6c3",
-      "reason": "target publication group 'Knittenger' is incomplete"
-    }
-  },
+  "held": {},
   "releaseTag": "112",
   "schemaVersion": 1,
   "unavailable": {
@@ -155,11 +214,11 @@
     },
     "knittube--universal--apk": {
       "inputId": "21c5ce4ba8ce3e174210234c70c640de7fe7d18cff1f8ca77ef6946374c0f062",
-      "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
+      "reason": "stock variant unavailable"
     },
     "knittube--universal--module": {
       "inputId": "60dd48eb7387d4c3d3a4f0b8d72b0febe1624477066e56641c7fe3151b4f8118",
-      "reason": "no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)"
+      "reason": "stock variant unavailable"
     },
     "knittube--x86--apk": {
       "inputId": "7921edc78d5068c32ccca37e7845e3809f961979f30e2643b60851d05675e145",
@@ -349,55 +408,55 @@
     },
     "knittenger--arm-v7a--apk": {
       "arch": "arm-v7a",
-      "assetId": 889614554,
-      "assetName": "knittenger-de-vanced-v589.0.0.118.98-arm-v7a.apk",
+      "assetId": 907674265,
+      "assetName": "knittenger-de-vanced-v591.1.0.72.94-arm-v7a.apk",
       "compatibility": "forward-compatible",
-      "inputId": "5ceabf898926d6c2d9708fc6c6e4226149f2aebf9599751b649509b4f23dea08",
+      "inputId": "45131374a4715e808b1a2435e897264277346fc88558c68c1230b685c008e786",
       "mode": "apk",
       "packageName": "de.kwoo.shion.messenger",
       "releaseTag": "112",
-      "sha256": "25619B44439DD0C315C4A40E82EB38163C47083FD4D9C720502D9A2EC24F8D24",
+      "sha256": "B8695148B4E942C30935E286AAE9169C9C4766CB89E49A9C7D47DEBE495DE76A",
       "target": "Knittenger",
-      "version": "589.0.0.118.98"
+      "version": "591.1.0.72.94"
     },
     "knittenger--arm-v7a--module": {
       "arch": "arm-v7a",
-      "assetId": 889615186,
-      "assetName": "knittenger-de-vanced-module-v589.0.0.118.98-arm-v7a.zip",
+      "assetId": 907674535,
+      "assetName": "knittenger-de-vanced-module-v591.1.0.72.94-arm-v7a.zip",
       "compatibility": "forward-compatible",
-      "inputId": "08a6d0d2252c57d18ad0264fb3ef88ad0b3f3c16db92090b84a93c5cf8887328",
+      "inputId": "c8ca933eadf570da312b58499c6f403f77e6cd5078ca32fc5acebbfa3d466cf6",
       "mode": "module",
       "packageName": "",
       "releaseTag": "112",
-      "sha256": "2FC121ADF7B933E8B275F9DC836CD2AB469B355336595A15E28BAC0221D3AAED",
+      "sha256": "B2E1AD1733DBCB5B5FD6590FA39AB85EF13BB7D6484310397F1BECF0340F355F",
       "target": "Knittenger",
-      "version": "589.0.0.118.98"
+      "version": "591.1.0.72.94"
     },
     "knittenger--arm64-v8a--apk": {
       "arch": "arm64-v8a",
-      "assetId": 889616677,
-      "assetName": "knittenger-de-vanced-v589.0.0.118.98-arm64-v8a.apk",
+      "assetId": 907675018,
+      "assetName": "knittenger-de-vanced-v591.1.0.72.94-arm64-v8a.apk",
       "compatibility": "forward-compatible",
-      "inputId": "6947ab349ca75d378dd5c0cde87931e196215e87ff5b6bed7dd88ef93be703f7",
+      "inputId": "a3ecaf74f8fea7c13c60c430a2d9026656a94cdfe448df4f6df86234eb0094a8",
       "mode": "apk",
       "packageName": "de.kwoo.shion.messenger",
       "releaseTag": "112",
-      "sha256": "84A5566F8A7FBC7E9134C423814675B3C0612618F9F3C069FF03C19D41DA2E9F",
+      "sha256": "1DFBF6CC16F8B24EFD9EC1815D1A91E3E910DFD93CCFA6D000A38B825CE18749",
       "target": "Knittenger",
-      "version": "589.0.0.118.98"
+      "version": "591.1.0.72.94"
     },
     "knittenger--arm64-v8a--module": {
       "arch": "arm64-v8a",
-      "assetId": 889617325,
-      "assetName": "knittenger-de-vanced-module-v589.0.0.118.98-arm64-v8a.zip",
+      "assetId": 907675280,
+      "assetName": "knittenger-de-vanced-module-v591.1.0.72.94-arm64-v8a.zip",
       "compatibility": "forward-compatible",
-      "inputId": "a21a305f1ac7178e063763cba39dcf9501d0c0de5f75b718dfa8f4a88719cd47",
+      "inputId": "12b55c22182225bc896cd344060233b663a1429da04ca68817fbff040573c3bf",
       "mode": "module",
       "packageName": "",
       "releaseTag": "112",
-      "sha256": "0596223052673AED57E843F71BB70DCED1AE2CCE0D9853DED93F4E89BC17333A",
+      "sha256": "D12BC865CE0D4596BEC2BBAB0489125B19BA03911E7658A5FC3D72B5AE411EA5",
       "target": "Knittenger",
-      "version": "589.0.0.118.98"
+      "version": "591.1.0.72.94"
     },
     "knittube--arm-v7a--apk": {
       "arch": "arm-v7a",
