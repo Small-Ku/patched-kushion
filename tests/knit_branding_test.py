@@ -8,6 +8,8 @@ import sys
 import tomllib
 import tempfile
 import json
+import struct
+import zipfile
 from unittest.mock import patch
 from pathlib import Path
 
@@ -29,9 +31,6 @@ RESOURCE_OUTPUT = "\n".join([
 
 
 def manifest_output(package: str, name: str, icon: str = "@0x7f110032") -> str:
-    cert = ""
-    if name == "Knitstagram":
-        cert = '      E: meta-data (line=2)\n        A: android:name="app.morphe.ORIGINAL_SIGNATURE"\n        A: android:value="' + base64.b64encode(b"fixture certificate").decode() + '"\n'
     return f"""\
 N: android=http://schemas.android.com/apk/res/android
   E: manifest (line=1)
@@ -40,7 +39,7 @@ N: android=http://schemas.android.com/apk/res/android
       A: android:label(0x01010001)="{name}" (Raw: "{name}")
       A: android:icon(0x01010002)={icon}
       A: android:roundIcon(0x0101052c)={icon}
-{cert}      E: activity (line=3)
+      E: activity (line=3)
         A: android:label(0x01010001)="{name}" (Raw: "{name}")
         A: android:icon(0x01010002)={icon}
         E: intent-filter (line=4)
@@ -49,6 +48,86 @@ N: android=http://schemas.android.com/apk/res/android
           E: category (line=6)
             A: android:name(0x01010003)="android.intent.category.LAUNCHER" (Raw: "android.intent.category.LAUNCHER")
 """
+
+
+def signer_fixture() -> bytes:
+    """Small DEX table fixture for the two static String certificate fields."""
+    strings = [
+        b"Lapp/morphe/extension/instagram/utils/InstagramSignature;",
+        b"Ljava/lang/String;", b"ORIGINAL_CERTIFICATE", b"ROTATED_CERTIFICATE",
+        base64.b64encode(b"fixture original"), base64.b64encode(b"fixture rotated"),
+    ]
+    def leb(n):
+        result = bytearray()
+        while n >= 128:
+            result.append((n & 127) | 128)
+            n >>= 7
+        return bytes(result + bytes([n]))
+    data = bytearray(112)
+    data[:8] = b"dex\n038\x00"
+    string_off = len(data)
+    data.extend(bytes(4 * len(strings)))
+    type_off = len(data)
+    data.extend(struct.pack("<2I", 0, 1))
+    field_off = len(data)
+    data.extend(struct.pack("<HHIHHI", 0, 1, 2, 0, 1, 3))
+    class_off = len(data)
+    data.extend(bytes(32))
+    class_data = len(data)
+    # two static fields, no instance fields/methods; field indices 0 and 1.
+    data.extend(bytes([2, 0, 0, 0, 0, 0x1a, 1, 0x1a]))
+    static_values = len(data)
+    # encoded_array: two VALUE_STRING items, each a one-byte string index.
+    data.extend(bytes([2, 0x17, 4, 0x17, 5]))
+    for i, value in enumerate(strings):
+        struct.pack_into("<I", data, string_off + 4 * i, len(data))
+        data.extend(leb(len(value)) + value + b"\x00")
+    struct.pack_into("<III", data, 32, len(data), 112, 0x12345678)
+    struct.pack_into("<II", data, 56, len(strings), string_off)
+    struct.pack_into("<II", data, 64, 2, type_off)
+    struct.pack_into("<II", data, 80, 2, field_off)
+    struct.pack_into("<II", data, 96, 1, class_off)
+    struct.pack_into("<8I", data, class_off, 0, 17, 0xffffffff, 0, 0xffffffff, 0, class_data, static_values)
+    return bytes(data)
+
+
+def write_fixture_apk(path: Path, *dexes: bytes) -> None:
+    with zipfile.ZipFile(path, "w") as archive:
+        for i, dex in enumerate(dexes, 1):
+            archive.writestr("classes.dex" if i == 1 else f"classes{i}.dex", dex)
+
+
+def test_signers(validator) -> dict[bytes, str]:
+    expected = {
+        b"ORIGINAL_CERTIFICATE": hashlib.sha256(b"fixture original").hexdigest(),
+        b"ROTATED_CERTIFICATE": hashlib.sha256(b"fixture rotated").hexdigest(),
+    }
+    original = signer_fixture()
+    with tempfile.TemporaryDirectory() as d, patch.object(validator, "PIKO_SIGNER_CERTIFICATES", expected):
+        apk = Path(d) / "test.apk"
+        pin = expected[b"ORIGINAL_CERTIFICATE"]
+        write_fixture_apk(apk, original)
+        validator.validate_original_signers(apk, [pin])
+        # Fail closed for missing, duplicate, misplaced, altered or unpinned runtime signer data.
+        cases = [
+            ((), [pin]),
+            ((original, original), [pin]),
+            ((original.replace(b"InstagramSignature;", b"UnrelatedSignature;"),), [pin]),
+            ((original.replace(base64.b64encode(b"fixture rotated"), base64.b64encode(b"fixture corrupt")),), [pin]),
+            ((original.replace(b"ROTATED_CERTIFICATE", b"UNKNOWN_CERTIFICATE"),), [pin]),
+            ((original,), []),
+            ((original,), [expected[b"ROTATED_CERTIFICATE"]]),
+            ((original[:120] + validator.PIKO_SIGNER_CLASS,), [pin]),
+        ]
+        for dexes, pins in cases:
+            write_fixture_apk(apk, *dexes)
+            try:
+                validator.validate_original_signers(apk, pins)
+            except SystemExit as error:
+                assert "original signer validation failed" in str(error)
+            else:
+                raise AssertionError("invalid signer fixture accepted")
+    return expected
 
 
 def main() -> None:
@@ -111,24 +190,11 @@ def main() -> None:
     original_run = validate_knit_branding.run
     original_read_toml = validate_knit_branding.read_toml
     mock_config = tomllib.loads((ROOT / "config.toml").read_text())
-    mock_config["upstream-signatures"]["com.instagram.android"] = [hashlib.sha256(b"fixture certificate").hexdigest()]
+    expected_signers = test_signers(validate_knit_branding)
+    original_signers = validate_knit_branding.PIKO_SIGNER_CERTIFICATES
+    validate_knit_branding.PIKO_SIGNER_CERTIFICATES = expected_signers
+    mock_config["upstream-signatures"]["com.instagram.android"] = [expected_signers[b"ORIGINAL_CERTIFICATE"]]
     validate_knit_branding.read_toml = lambda _: mock_config
-    node = validate_knit_branding.find_app(validate_knit_branding.xmltree(manifest_output("com.instagram.android", "Knitstagram")))
-    validate_knit_branding.validate_original_certificate(node, mock_config["upstream-signatures"]["com.instagram.android"])
-    for pins in ([], ["0" * 64]):
-        try:
-            validate_knit_branding.validate_original_certificate(node, pins)
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("Unpinned certificate accepted")
-    for cert_nodes in ([], node.children[:1] * 2):
-        try:
-            validate_knit_branding.validate_original_certificate(validate_knit_branding.Node("application", children=cert_nodes), mock_config["upstream-signatures"]["com.instagram.android"])
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("Missing or duplicate certificate accepted")
     output = io.StringIO()
     try:
         for target, (package, name) in kushion_patches.KNIT_TARGETS.items():
@@ -139,7 +205,7 @@ def main() -> None:
                         "--target", target, "--package", package, "--aapt", "aapt", "--aapt2", "aapt2"]
             # The validator checks that the artifact path exists before it calls aapt.
             fixture = ROOT / "tests/fixture.apk"
-            fixture.write_bytes(b"fixture")
+            write_fixture_apk(fixture, signer_fixture())
             with contextlib.redirect_stdout(output):
                 validate_knit_branding.main()
             upstream = config[target]["upstream-package"]
@@ -176,6 +242,7 @@ def main() -> None:
     finally:
         validate_knit_branding.run = original_run
         validate_knit_branding.read_toml = original_read_toml
+        validate_knit_branding.PIKO_SIGNER_CERTIFICATES = original_signers
         if (ROOT / "tests/fixture.apk").exists():
             (ROOT / "tests/fixture.apk").unlink()
     assert all("Knit" in line for line in output.getvalue().splitlines())

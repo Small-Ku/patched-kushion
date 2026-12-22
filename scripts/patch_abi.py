@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Translate the distribution ABI policy into Morphe's non-empty keep-set."""
+"""Enforce the distribution ABI policy on the patched APK."""
 import argparse
+import subprocess
 from pathlib import Path
 import zipfile
 
-# Morphe CpuArchitecture; prefer an unused legacy architecture for module
-# output, because an empty keep-set means no stripping, not strip everything.
+# Morphe CpuArchitecture. An empty intersection with the input ABIs is
+# treated by Morphe as keep-all, so module output is stripped after patching.
 CLI_ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64")
 APP_ABIS = {"arm64-v8a": "arm64-v8a", "arm-v7a": "armeabi-v7a", "x86": "x86", "x86_64": "x86_64"}
 
@@ -24,17 +25,20 @@ def native_abis(apk: Path) -> set[str]:
 
 
 def keep_set(stock: Path, mode: str, arch: str) -> tuple[str, ...]:
-    if mode == "module":
-        present = native_abis(stock)
-        for abi in reversed(CLI_ABIS):
-            if abi not in present:
-                return (abi,)
-        raise ValueError("Morphe cannot represent a zero-ABI output for a Stock containing every supported ABI")
-    if arch == "universal":
+    if mode == "module" or arch == "universal":
         # Explicitly override saved CLI/GUI ABI preferences.
         native_abis(stock)
         return CLI_ABIS
     return (APP_ABIS[arch],)
+
+
+def strip_module(apk: Path) -> None:
+    # Patch against the intact input, then remove native payload from the
+    # intermediate module base. Info-ZIP retains the remaining compressed
+    # entries; package finalization aligns and signs the result again.
+    if native_abis(apk):
+        subprocess.run(["zip", "-q", "-d", str(apk.resolve()), "lib/*"], check=True)
+    validate(apk, "module", "universal")
 
 
 def validate(apk: Path, mode: str, arch: str, stock: Path | None = None) -> None:
@@ -54,7 +58,7 @@ def validate(apk: Path, mode: str, arch: str, stock: Path | None = None) -> None
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("keep-set", "validate"))
+    parser.add_argument("action", choices=("keep-set", "strip-module", "validate"))
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--mode", choices=("apk", "module"), required=True)
     parser.add_argument("--arch", choices=(*APP_ABIS, "universal"), required=True)
@@ -63,9 +67,13 @@ def main() -> None:
     try:
         if args.action == "keep-set":
             print(",".join(keep_set(args.apk, args.mode, args.arch)))
+        elif args.action == "strip-module":
+            if args.mode != "module":
+                raise ValueError("Native library removal is only permitted for module bases")
+            strip_module(args.apk)
         else:
             validate(args.apk, args.mode, args.arch, args.stock)
-    except (OSError, ValueError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from None
 
 

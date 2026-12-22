@@ -3960,8 +3960,8 @@ verify_stock_security() {
 		"$output" >"${output}.tmp" && mv -f "${output}.tmp" "$output"
 }
 
-# Patcher consumes the verified Stock metadata before excluding native
-# entries while rebuilding the APK. Never rewrite or duplicate Stock.
+# Patcher consumes intact, verified Stock. Only the intermediate module
+# base is stripped after patching; package finalization aligns and signs it.
 validate_patched_abi() {
 	python3 "$CWD/scripts/patch_abi.py" validate --apk "$1" --mode "$2" --arch "$3" "${@:4}"
 }
@@ -3971,6 +3971,7 @@ patch_primary_apk() {
 	local keep_abis
 	keep_abis=$(python3 "$CWD/scripts/patch_abi.py" keep-set --apk "$stock" --mode "$mode" --arch "$arch") || { rm -f "$output"; return 1; }
 	if ! patch_apk "$stock" "$output" "$patch_args" "$cli" "$patches" "" "$keep_abis" ||
+		{ [ "$mode" = module ] && ! python3 "$CWD/scripts/patch_abi.py" strip-module --apk "$output" --mode "$mode" --arch "$arch"; } ||
 		! validate_patched_abi "$output" "$mode" "$arch" --stock "$stock"; then
 		rm -f "$output"
 		return 1

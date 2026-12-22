@@ -97,6 +97,15 @@ assert 'actions: read' in build[:build.index('jobs:')]
 
 collect = build[build.index('  collect:\n'):build.index('  arch:\n')]
 assert 'Set Up Locked Toolchain' not in collect
+arch_caller = build[build.index('  arch:\n'):build.index('  validate-handoff:\n')]
+fixture = Path('.github/workflows/validate-ranked.yml').read_text()
+fixture_arch = fixture[fixture.index('  arch:\n'):fixture.index('  empty-arch:\n')]
+condition = "if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_arches == '1' }}"
+assert condition in arch_caller and condition in fixture_arch
+assert "needs: collect" in arch_caller and "needs: collect" in fixture_arch
+assert 'HAS_ARCHES: ${{ needs.collect.outputs.has_arches }}' in build
+assert '[[ "$HAS_ARCHES" = 1 && "$ARCH" = success ]]' in build
+assert '[[ "$HAS_ARCHES" = 0 && "$ARCH" = skipped ]]' in build
 
 stock = arch[arch.index('  stock:\n'):arch.index('  patch:\n')]
 assert stock.index('Restore Prepared Stock Cache') < stock.index('Set Up Locked Toolchain')
