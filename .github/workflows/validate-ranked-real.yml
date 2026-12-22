@@ -39,7 +39,7 @@ jobs:
     name: Plan Test Build
     runs-on: ubuntu-24.04
     outputs:
-      target: ${{ steps.plan.outputs.target }}
+      targets: ${{ steps.plan.outputs.targets }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: error
           retention-days: 2
           compression-level: 0
-      - name: Select KnitMusic ARM64 for Test Build
+      - name: Select Affected Apps and ABIs for Test Build
         id: plan
         env:
           PACKAGING_PROFILE: release
@@ -94,9 +94,17 @@ jobs:
           mkdir -p real-plan
           printf '%s\n' '{"schemaVersion":1,"variants":{}}' > real-plan/empty-state.json
           scripts/pipeline_plan.py --force --repository "$GITHUB_REPOSITORY" --state real-plan/empty-state.json --kushion-patches "$RUNNER_TEMP/kushion-patches/kushion-patches.json" --output real-plan/full-plan.json
-          jq '.targets |= map(select(.target == "KnitMusic") | .arches |= map(select(.arch == "arm64-v8a")))' real-plan/full-plan.json > real-plan/build-plan.json
-          jq -e '.targets | length == 1 and (.[0].arches | length == 1 and (.[0].variants | map(.mode) | sort == ["apk","module"]))' real-plan/build-plan.json >/dev/null
-          echo "target=$(jq -c '.targets[0]' real-plan/build-plan.json)" >> "$GITHUB_OUTPUT"
+          jq '.targets |= map(select(.target == "KnitMusic" or .target == "Knitstagram" or .target == "Knittenger")
+            | .target as $target
+            | .arches |= map(select(.arch == "arm64-v8a" or ($target == "Knittenger" and .arch == "arm-v7a"))))' real-plan/full-plan.json > real-plan/build-plan.json
+          jq -e '
+            (.targets | map(.target) | sort) == ["KnitMusic","Knitstagram","Knittenger"] and
+            all(.targets[]; .target as $target |
+              (.arches | map(.arch) | sort) ==
+                (if $target == "Knittenger" then ["arm-v7a","arm64-v8a"] else ["arm64-v8a"] end) and
+              all(.arches[]; (.variants | map(.mode) | sort) == ["apk","module"]))
+          ' real-plan/build-plan.json >/dev/null
+          echo "targets=$(jq -c '.targets' real-plan/build-plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: variant-build-plan
@@ -105,22 +113,31 @@ jobs:
           retention-days: 2
 
   real-build:
-    name: Build Test APK
+    name: Build Test APK / ${{ matrix.target.target }}
     needs: real-plan
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.real-plan.outputs.targets) }}
     uses: ./.github/workflows/ranked-target.yml
     with:
-      target: ${{ fromJSON(needs.real-plan.outputs.target).target }}
-      target_key: ${{ fromJSON(needs.real-plan.outputs.target).key }}
-      version: ${{ fromJSON(needs.real-plan.outputs.target).version }}
-      versions: ${{ toJSON(fromJSON(needs.real-plan.outputs.target).versions) }}
-      arches: ${{ toJSON(fromJSON(needs.real-plan.outputs.target).arches) }}
-      forward_compatibility: ${{ fromJSON(needs.real-plan.outputs.target).forwardCompatibility }}
+      target: ${{ matrix.target.target }}
+      target_key: ${{ matrix.target.key }}
+      version: ${{ matrix.target.version }}
+      versions: ${{ toJSON(matrix.target.versions) }}
+      arches: ${{ toJSON(matrix.target.arches) }}
+      forward_compatibility: ${{ matrix.target.forwardCompatibility }}
       force_build: true
       test_signing: true
 
   real-gate:
-    name: Check APK
-    needs: real-build
+    name: Check APK and Module / ${{ matrix.target.target }}
+    needs: [real-plan, real-build]
+    if: ${{ !cancelled() && needs.real-plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.real-plan.outputs.targets) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -131,40 +148,48 @@ jobs:
           android-tools: 'true'
       - uses: actions/download-artifact@v8
         with:
-          pattern: variant-ranked-knitmusic-*
+          pattern: variant-ranked-${{ matrix.target.key }}-*
           path: results
-      - name: Check Packaged APK
+      - name: Check Packaged APK and Module
+        env:
+          TARGET: ${{ matrix.target.target }}
+          ARCHES_JSON: ${{ toJSON(matrix.target.arches) }}
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import sys, subprocess, os, tempfile, zipfile
+          import sys, subprocess, os, tempfile, zipfile, json, shutil, tomllib
           from pathlib import Path
           sys.path.insert(0,'scripts')
           from publish_release import load_results
-          rows=load_results(Path('results'))
-          ready=[(r,p) for r,p in rows.values() if r.get('status')=='ready']
-          assert len(ready)==2 and {r['mode'] for r,_ in ready}=={'apk','module'}, 'missing real APK or module'
-          assert len({r['version'] for r,_ in ready})==1, 'inconsistent candidate versions'
+          from patch_abi import APP_ABIS, validate
+          target = os.environ['TARGET']
+          expected = {(a['arch'], v['mode']) for a in json.loads(os.environ['ARCHES_JSON']) for v in a['variants']}
+          with open('config.toml', 'rb') as f:
+              app = tomllib.load(f)['apps'][target]
+          rows = load_results(Path('results'))
+          ready = [(r,p) for r,p in rows.values() if r.get('status') == 'ready']
+          actual = {(r['arch'], r['mode']) for r,_ in ready}
+          assert len(ready) == len(expected) and actual == expected, f'{target}: expected {expected}, got {actual}'
+          assert all(r['target'] == target for r,_ in ready), 'unexpected target'
+          assert len({r['version'] for r,_ in ready}) == 1, 'inconsistent target candidate versions'
           def check_apk(apk, package):
               subprocess.run([os.environ['APKSIGNER'],'verify',str(apk)],check=True)
               subprocess.run([os.environ['ZIPALIGN'],'-c','-P','16','4',str(apk)],check=True)
-              info=subprocess.check_output([os.environ['AAPT2'],'dump','badging',str(apk)],text=True)
+              info = subprocess.check_output([os.environ['AAPT2'],'dump','badging',str(apk)],text=True)
               assert f"package: name='{package}'" in info
               return info
-          from patch_abi import validate
-          for row,asset in ready:
-              assert row['target']=='KnitMusic' and row['arch']=='arm64-v8a'
-              if row['mode']=='apk':
-                  assert "'arm64-v8a'" in check_apk(asset, 'de.kwoo.shion.music')
-                  validate(asset, 'apk', 'arm64-v8a')
+          for row, asset in ready:
+              arch, mode = row['arch'], row['mode']
+              if mode == 'apk':
+                  assert f"'{APP_ABIS[arch]}'" in check_apk(asset, app['package-name'])
+                  validate(asset, mode, arch)
               else:
                   with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(asset) as module:
                       base = Path(tmp, 'base.apk')
                       with module.open('base.apk') as src, base.open('wb') as dst:
-                          import shutil
                           shutil.copyfileobj(src, dst)
-                      check_apk(base, 'com.google.android.apps.youtube.music')
-                      validate(base, 'module', 'arm64-v8a')
-              print('REAL_APK_VALIDATION_PASSED',row['mode'],row['version'],asset.stat().st_size)
+                      check_apk(base, app['upstream-package'])
+                      validate(base, mode, arch)
+              print('REAL_APK_VALIDATION_PASSED',target,arch,mode,row['version'],asset.stat().st_size)
           PY
