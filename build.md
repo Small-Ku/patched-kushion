@@ -1,7 +1,7 @@
-<!-- patched-kushion-generation:fa1325ecb903c61c5d50374d3b586c422bb1f6e313009cb19d3b7d66f6d8fb18 -->
-# Release 113
+<!-- patched-kushion-generation:8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc -->
+# Release 114
 
-Generation: `fa1325ecb903c61c5d50374d3b586c422bb1f6e313009cb19d3b7d66f6d8fb18`
+Generation: `8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc`
 
 ## Preferred declared variants
 
@@ -9,9 +9,7 @@ Generation: `fa1325ecb903c61c5d50374d3b586c422bb1f6e313009cb19d3b7d66f6d8fb18`
 
 ## Preferred forward-compatible variants
 
-- knitphotos--universal--apk: `8.3.0.1032258758`
 - knittube--arm-v7a--apk: `21.50.522`
-- knittube--arm64-v8a--apk: `21.50.523`
 
 ## Compatible fallback variants
 
@@ -23,12 +21,14 @@ Generation: `fa1325ecb903c61c5d50374d3b586c422bb1f6e313009cb19d3b7d66f6d8fb18`
 - knitphotos--arm-v7a--module: No configured stock source could acquire arm-v7a for com.google.android.apps.photos 8.4.0.1038368332
 - knitphotos--arm64-v8a--apk: No configured stock source could acquire arm64-v8a for com.google.android.apps.photos 8.4.0.1038368332
 - knitphotos--arm64-v8a--module: No configured stock source could acquire arm64-v8a for com.google.android.apps.photos 8.4.0.1038368332
+- knitphotos--universal--apk: stock variant unavailable
 - knitphotos--universal--module: stock variant unavailable
 - knitphotos--x86--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knitphotos--x86--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knitphotos--x86_64--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knitphotos--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knittube--arm-v7a--module: stock variant unavailable
+- knittube--arm64-v8a--apk: stock variant unavailable
 - knittube--arm64-v8a--module: stock variant unavailable
 - knittube--universal--apk: stock variant unavailable
 - knittube--universal--module: stock variant unavailable
@@ -55,6 +55,4 @@ Generation: `fa1325ecb903c61c5d50374d3b586c422bb1f6e313009cb19d3b7d66f6d8fb18`
 
 ## Compatible assets published this run
 
-- knitphotos--universal--apk @ `8.3.0.1032258758`: `knitphotos-de-vanced-v8.3.0.1032258758-universal.apk` (knitphotos--universal--apk--8.3.0.1032258758-6f14ef54)
 - knittube--arm-v7a--apk @ `21.50.522`: `knittube-morphe-v21.50.522-arm-v7a.apk` (knittube--arm-v7a--apk--21.50.522-a3ee708d)
-- knittube--arm64-v8a--apk @ `21.50.523`: `knittube-morphe-v21.50.523-arm64-v8a.apk` (knittube--arm64-v8a--apk--21.50.523-92c00a3f)
