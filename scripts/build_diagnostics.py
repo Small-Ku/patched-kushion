@@ -225,6 +225,7 @@ def source_diagnostics(lines: list[str], exit_code: str) -> dict[str, Any]:
 PATCH_PATTERNS: list[tuple[int, str, str, re.Pattern[str]]] = [
     (120, "resource-exhausted", "infrastructure", re.compile(r"OutOfMemoryError|No space left on device|Killed process", re.I)),
     (115, "network-failed", "infrastructure", re.compile(r"ETIMEDOUT|ENETUNREACH|Could not resolve host|Connection timed out|java\.net\.", re.I)),
+    (111, "original-signer-invalid", "security", re.compile(r"Knitstagram original signer validation failed|Knitstagram original certificate metadata", re.I)),
     (110, "signing-failed", "security", re.compile(r"sign(?:er|ing|ature).*(?:mismatch|failed|invalid)", re.I)),
     (105, "patch-incompatible", "compatibility", re.compile(r"fingerprint.*(?:not found|failed|missing|incompatible)|(?:not found|failed|missing).*fingerprint", re.I)),
     (100, "patch-incompatible", "compatibility", re.compile(r"no compatible patches|unsupported (?:app )?version|not compatible|incompatible with", re.I)),

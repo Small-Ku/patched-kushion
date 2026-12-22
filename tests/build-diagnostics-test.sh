@@ -90,6 +90,10 @@ printf '%s\n' 'utils.sh [-] Skipping non-root APK because its stable package ide
 python3 scripts/build_diagnostics.py patch --log "$tmp/patch-identity.log" --exit-code 1 --json "$tmp/patch-identity.json" >/dev/null
 jq -e '.category == "package-identity-failed"' "$tmp/patch-identity.json" >/dev/null
 
+printf '%s\n' 'Knitstagram original signer validation failed: Piko embedded certificate fingerprints do not match' 'utils.sh [-] ABORT: Patch preparation produced no reusable artifact.' > "$tmp/patch-signer.log"
+python3 scripts/build_diagnostics.py patch --log "$tmp/patch-signer.log" --exit-code 1 --json "$tmp/patch-signer.json" >/dev/null
+jq -e '.category == "original-signer-invalid" and .failureClass == "security" and (.reason | contains("fingerprints do not match"))' "$tmp/patch-signer.json" >/dev/null
+
 # Security and resource failures must not be hidden by metadata outages.
 cat > "$tmp/source-security.log" <<'LOG'
 [+] Traversing 'arm64-v8a' source DAG node 'apkpure'

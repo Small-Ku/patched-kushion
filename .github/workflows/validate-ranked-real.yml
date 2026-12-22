@@ -16,6 +16,7 @@ on:
       - 'scripts/version_fanout.py'
       - 'scripts/source_graph.py'
       - 'scripts/build_diagnostics.py'
+      - 'scripts/validate_knit_branding.py'
       - 'scripts/cache_prune.py'
       - 'scripts/cache_handoff.py'
       - 'scripts/pipeline_plan.py'

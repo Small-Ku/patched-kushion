@@ -8,6 +8,8 @@ import binascii
 import hashlib
 import re
 import subprocess
+import struct
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from knit_artwork import RESOURCE_PATHS
@@ -76,18 +78,125 @@ def find_app(root: Node) -> Node:
     return app
 
 
-def validate_original_certificate(app: Node, pins: list[str]) -> None:
-    """Validate the certificate consumed by Piko, not the APK signing block."""
-    values = [node.attrs.get("value", "") for node in app.children
-              if node.tag == "meta-data" and node.attrs.get("name") == "app.morphe.ORIGINAL_SIGNATURE"]
-    if len(values) != 1 or not values[0]:
-        raise SystemExit("Knitstagram original certificate metadata is missing or ambiguous")
+# Piko v3.12.0's InstagramSignature provides the original and rotated
+# certificates directly to its injected signer reader; it no longer reads
+# app.morphe.ORIGINAL_SIGNATURE from the manifest. These are runtime payload
+# fingerprints, not extra trust anchors for acquiring an upstream APK.
+# https://github.com/crimera/piko/blob/v3.12.0/extensions/instagram/src/main/java/app/morphe/extension/instagram/utils/InstagramSignature.java
+PIKO_SIGNER_CLASS = b"Lapp/morphe/extension/instagram/utils/InstagramSignature;"
+PIKO_SIGNER_CERTIFICATES = {
+    b"ORIGINAL_CERTIFICATE": "5f3e50f435583c9ae626302a71f7340044087a7e2c60adacfc254205a993e305",
+    b"ROTATED_CERTIFICATE": "3a10c50c18ba937506c2875e9047be74f8fd8b86fae2ff9feaa50a81fcb4c014",
+}
+
+
+def dex_signer_fields(data: bytes) -> list[dict[bytes, bytes]]:
+    """Read the exact static String fields of Piko's signer class from one DEX.
+
+    DEX encoded_array_item values follow class_data's ordered static fields.
+    Check ownership and field types, rather than matching certificate strings
+    anywhere in the APK. Only the contract's two String fields are accepted.
+    """
+    if PIKO_SIGNER_CLASS not in data:
+        return []
+    if (len(data) < 112 or not re.fullmatch(rb"dex\n0[0-9]{2}\x00", data[:8])
+            or struct.unpack_from("<III", data, 32) != (len(data), 112, 0x12345678)):
+        raise ValueError("unsupported DEX header")
+
+    def table(offset: int, stride: int) -> tuple[int, int]:
+        count, start = struct.unpack_from("<II", data, offset)
+        if count and (start < 112 or start + count * stride > len(data)):
+            raise ValueError("DEX table outside file")
+        return count, start
+
+    strings, string_off = table(56, 4)
+    types, type_off = table(64, 4)
+    fields, field_off = table(80, 8)
+    classes, class_off = table(96, 32)
+
+    def leb(offset: int) -> tuple[int, int]:
+        result = 0
+        for shift in range(0, 35, 7):
+            value = data[offset]
+            offset += 1
+            result |= (value & 127) << shift
+            if value < 128:
+                if result > 0xffffffff:
+                    raise ValueError("invalid DEX ULEB128")
+                return result, offset
+        raise ValueError("invalid DEX ULEB128")
+
+    def string(index: int) -> bytes:
+        if index >= strings:
+            raise ValueError("DEX string index out of range")
+        offset, = struct.unpack_from("<I", data, string_off + 4 * index)
+        if not 112 <= offset < len(data):
+            raise ValueError("DEX string outside file")
+        _, start = leb(offset)
+        return data[start:data.index(0, start)]
+
+    def descriptor(index: int) -> bytes:
+        if index >= types:
+            raise ValueError("DEX type index out of range")
+        name, = struct.unpack_from("<I", data, type_off + 4 * index)
+        return string(name)
+
+    found = []
+    for i in range(classes):
+        klass, _, _, _, _, _, class_data, static_values = struct.unpack_from("<8I", data, class_off + 32 * i)
+        if descriptor(klass) != PIKO_SIGNER_CLASS:
+            continue
+        if not 112 <= class_data < len(data) or not 112 <= static_values < len(data):
+            raise ValueError("missing signer class data")
+        count, offset = leb(class_data)
+        for _ in range(3):
+            _, offset = leb(offset)
+        value_count, value_offset = leb(static_values)
+        if count != len(PIKO_SIGNER_CERTIFICATES) or value_count != count:
+            raise ValueError("unexpected signer field count")
+        field_index = 0
+        certs = {}
+        for _ in range(count):
+            delta, offset = leb(offset)
+            field_index += delta
+            flags, offset = leb(offset)
+            if field_index >= fields or flags & 0x18 != 0x18:
+                raise ValueError("invalid signer static field")
+            owner, kind, name_index = struct.unpack_from("<HHI", data, field_off + 8 * field_index)
+            name = string(name_index)
+            if owner != klass or descriptor(kind) != b"Ljava/lang/String;" or name in certs:
+                raise ValueError("unexpected signer field identity")
+            value = data[value_offset]
+            value_offset += 1
+            width = (value >> 5) + 1
+            if value & 31 != 0x17 or width > 4 or value_offset + width > len(data):
+                raise ValueError("signer value is not a DEX String")
+            index = int.from_bytes(data[value_offset:value_offset + width], "little")
+            value_offset += width
+            certs[name] = string(index)
+        found.append(certs)
+    return found
+
+
+def validate_original_signers(apk: Path, pins: list[str]) -> None:
+    """Validate Piko's embedded runtime certificate pair independently of APK signing."""
     try:
-        fingerprint = hashlib.sha256(base64.b64decode(values[0], validate=True)).hexdigest()
-    except (ValueError, binascii.Error):
-        raise SystemExit("Knitstagram original certificate metadata is malformed") from None
-    if fingerprint not in {pin.lower() for pin in pins}:
-        raise SystemExit("Knitstagram original certificate does not match an upstream signer pin")
+        with zipfile.ZipFile(apk) as archive:
+            dexes = [entry for entry in archive.infolist()
+                     if re.fullmatch(r"classes(?:[2-9]|[1-9][0-9]+)?\.dex", entry.filename)]
+            if len({entry.filename for entry in dexes}) != len(dexes):
+                raise ValueError("duplicate DEX entry")
+            classes = [fields for entry in dexes for fields in dex_signer_fields(archive.read(entry))]
+        if len(classes) != 1 or classes[0].keys() != PIKO_SIGNER_CERTIFICATES.keys():
+            raise ValueError("signer class or certificate fields missing or ambiguous")
+        actual = {name: hashlib.sha256(base64.b64decode(value, validate=True)).hexdigest()
+                  for name, value in classes[0].items()}
+        if actual != PIKO_SIGNER_CERTIFICATES:
+            raise ValueError("Piko embedded certificate fingerprints do not match")
+        if actual[b"ORIGINAL_CERTIFICATE"] not in {pin.lower() for pin in pins}:
+            raise ValueError("original certificate does not match an upstream signer pin")
+    except (OSError, ValueError, IndexError, struct.error, binascii.Error, zipfile.BadZipFile) as error:
+        raise SystemExit(f"Knitstagram original signer validation failed: {error}") from None
 
 
 def main() -> None:
@@ -137,7 +246,7 @@ def main() -> None:
     if args.target == "Knitstagram":
         config = read_toml(Path(__file__).resolve().parents[1] / "config.toml")
         upstream = config["apps"][args.target]["upstream-package"]
-        validate_original_certificate(app, config["upstream-signatures"][upstream])
+        validate_original_signers(args.apk, config["upstream-signatures"][upstream])
     if app.attrs.get("label") != expected_name:
         raise SystemExit(f"application label mismatch: expected {expected_name}")
     if app.attrs.get("icon") != icon_id or app.attrs.get("roundIcon") != icon_id:
