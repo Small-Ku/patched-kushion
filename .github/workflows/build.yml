@@ -503,7 +503,9 @@ jobs:
   arch:
     name: ${{ inputs.target }} / ${{ matrix.entry.version }} / ${{ matrix.entry.branch.arch }}
     needs: collect
-    if: needs.collect.outputs.has_arches == '1'
+    # Source may be intentionally skipped when the planner supplies cache statuses.
+    # Override the implicit success() check on the dependency chain.
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_arches == '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -591,6 +593,7 @@ jobs:
           SOURCE: ${{ needs.source.result }}
           COLLECT: ${{ needs.collect.result }}
           ARCH: ${{ needs.arch.result }}
+          HAS_ARCHES: ${{ needs.collect.outputs.has_arches }}
           FIXTURE: ${{ needs.validate-handoff.result }}
           FIXTURE_OUTCOME: ${{ needs.validate-handoff.outputs.candidate_outcome }}
         shell: bash
@@ -601,7 +604,8 @@ jobs:
             if [ "$FIXTURE" = success ] && [ "$FIXTURE_OUTCOME" = success ]; then conclusion=success; fi
           elif [ "$DISCOVER" = success ] && [ "$COLLECT" = success ] &&
                [[ "$SOURCE" = success || "$SOURCE" = skipped ]] &&
-               [[ "$ARCH" = success || "$ARCH" = skipped ]]; then
+               { [[ "$HAS_ARCHES" = 1 && "$ARCH" = success ]] ||
+                 [[ "$HAS_ARCHES" = 0 && "$ARCH" = skipped ]]; }; then
             conclusion=success
           fi
           jq -n --arg target "$TARGET" --arg version "$VERSION" --arg waveKey "$WAVE_KEY" --arg conclusion "$conclusion" \

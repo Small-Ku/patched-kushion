@@ -94,8 +94,8 @@ jobs:
           mkdir -p real-plan
           printf '%s\n' '{"schemaVersion":1,"variants":{}}' > real-plan/empty-state.json
           scripts/pipeline_plan.py --force --repository "$GITHUB_REPOSITORY" --state real-plan/empty-state.json --kushion-patches "$RUNNER_TEMP/kushion-patches/kushion-patches.json" --output real-plan/full-plan.json
-          jq '.targets |= map(select(.target == "KnitMusic") | .arches |= map(select(.arch == "arm64-v8a") | .variants |= map(select(.mode == "apk"))))' real-plan/full-plan.json > real-plan/build-plan.json
-          jq -e '.targets | length == 1 and (.[0].arches | length == 1 and (.[0].variants | length == 1))' real-plan/build-plan.json >/dev/null
+          jq '.targets |= map(select(.target == "KnitMusic") | .arches |= map(select(.arch == "arm64-v8a")))' real-plan/full-plan.json > real-plan/build-plan.json
+          jq -e '.targets | length == 1 and (.[0].arches | length == 1 and (.[0].variants | map(.mode) | sort == ["apk","module"]))' real-plan/build-plan.json >/dev/null
           echo "target=$(jq -c '.targets[0]' real-plan/build-plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -138,18 +138,33 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import sys, subprocess, os
+          import sys, subprocess, os, tempfile, zipfile
           from pathlib import Path
           sys.path.insert(0,'scripts')
           from publish_release import load_results
           rows=load_results(Path('results'))
           ready=[(r,p) for r,p in rows.values() if r.get('status')=='ready']
-          assert len(ready)==1, 'no verified real APK'
-          row,apk=ready[0]
-          assert row['target']=='KnitMusic' and row['arch']=='arm64-v8a' and row['mode']=='apk'
-          subprocess.run([os.environ['APKSIGNER'],'verify',str(apk)],check=True)
-          subprocess.run([os.environ['ZIPALIGN'],'-c','-P','16','4',str(apk)],check=True)
-          info=subprocess.check_output([os.environ['AAPT2'],'dump','badging',str(apk)],text=True)
-          assert "package: name='de.kwoo.shion.music'" in info and "'arm64-v8a'" in info
-          print('REAL_APK_VALIDATION_PASSED',row['version'],apk.stat().st_size)
+          assert len(ready)==2 and {r['mode'] for r,_ in ready}=={'apk','module'}, 'missing real APK or module'
+          assert len({r['version'] for r,_ in ready})==1, 'inconsistent candidate versions'
+          def check_apk(apk, package):
+              subprocess.run([os.environ['APKSIGNER'],'verify',str(apk)],check=True)
+              subprocess.run([os.environ['ZIPALIGN'],'-c','-P','16','4',str(apk)],check=True)
+              info=subprocess.check_output([os.environ['AAPT2'],'dump','badging',str(apk)],text=True)
+              assert f"package: name='{package}'" in info
+              return info
+          from patch_abi import validate
+          for row,asset in ready:
+              assert row['target']=='KnitMusic' and row['arch']=='arm64-v8a'
+              if row['mode']=='apk':
+                  assert "'arm64-v8a'" in check_apk(asset, 'de.kwoo.shion.music')
+                  validate(asset, 'apk', 'arm64-v8a')
+              else:
+                  with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(asset) as module:
+                      base = Path(tmp, 'base.apk')
+                      with module.open('base.apk') as src, base.open('wb') as dst:
+                          import shutil
+                          shutil.copyfileobj(src, dst)
+                      check_apk(base, 'com.google.android.apps.youtube.music')
+                      validate(base, 'module', 'arm64-v8a')
+              print('REAL_APK_VALIDATION_PASSED',row['mode'],row['version'],asset.stat().st_size)
           PY

@@ -74,6 +74,22 @@ LOG
 python3 scripts/build_diagnostics.py patch --log "$tmp/patch-infra.log" --exit-code 1 --json "$tmp/patch-infra.json" >/dev/null
 jq -e '.category == "network-failed" and .failureClass == "infrastructure"' "$tmp/patch-infra.json" >/dev/null
 
+# Disabled Clone app is intentional for a root module, not a failure.
+cat > "$tmp/patch-abi.log" <<'LOG'
+INFO: Skipping disabled: Clone app
+INFO: Saved patched APK
+Module base APK retains native libraries: ['arm64-v8a']
+utils.sh [-] Building 'Knittenger' failed!
+LOG
+python3 scripts/build_diagnostics.py patch --log "$tmp/patch-abi.log" --exit-code 1 --json "$tmp/patch-abi.json" >/dev/null
+jq -e '.category == "patched-abi-invalid" and .failureClass == "tooling" and (.reason | contains("retains native libraries"))' "$tmp/patch-abi.json" >/dev/null
+printf '%s\n' 'INFO: Skipping disabled: Clone app' > "$tmp/patch-skip.log"
+python3 scripts/build_diagnostics.py patch --log "$tmp/patch-skip.log" --exit-code 1 --json "$tmp/patch-skip.json" >/dev/null
+jq -e '.category == "patch-failed"' "$tmp/patch-skip.json" >/dev/null
+printf '%s\n' 'utils.sh [-] Skipping non-root APK because its stable package identity could not be applied' > "$tmp/patch-identity.log"
+python3 scripts/build_diagnostics.py patch --log "$tmp/patch-identity.log" --exit-code 1 --json "$tmp/patch-identity.json" >/dev/null
+jq -e '.category == "package-identity-failed"' "$tmp/patch-identity.json" >/dev/null
+
 # Security and resource failures must not be hidden by metadata outages.
 cat > "$tmp/source-security.log" <<'LOG'
 [+] Traversing 'arm64-v8a' source DAG node 'apkpure'
