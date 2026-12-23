@@ -1,7 +1,7 @@
-<!-- patched-kushion-generation:8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc -->
-# Release 114
+<!-- patched-kushion-generation:07f4706f6e5149032bdccd57507bd8f2f61ad8c35e89577a606dfac542a332ae -->
+# Release 115
 
-Generation: `8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc`
+Generation: `07f4706f6e5149032bdccd57507bd8f2f61ad8c35e89577a606dfac542a332ae`
 
 ## Preferred declared variants
 
@@ -9,7 +9,8 @@ Generation: `8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc`
 
 ## Preferred forward-compatible variants
 
-- knittube--arm-v7a--apk: `21.50.522`
+- knittube--arm-v7a--apk: `21.51.370`
+- knittube--arm64-v8a--apk: `21.51.370`
 
 ## Compatible fallback variants
 
@@ -28,14 +29,13 @@ Generation: `8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc`
 - knitphotos--x86_64--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knitphotos--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
 - knittube--arm-v7a--module: stock variant unavailable
-- knittube--arm64-v8a--apk: stock variant unavailable
 - knittube--arm64-v8a--module: stock variant unavailable
 - knittube--universal--apk: stock variant unavailable
 - knittube--universal--module: stock variant unavailable
-- knittube--x86--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
-- knittube--x86--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
-- knittube--x86_64--apk: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
-- knittube--x86_64--module: no verified source acquired (metadata-request-failed, metadata-unavailable, payload-failed, version-mismatch)
+- knittube--x86--apk: stock variant unavailable
+- knittube--x86--module: stock variant unavailable
+- knittube--x86_64--apk: stock variant unavailable
+- knittube--x86_64--module: stock variant unavailable
 
 ## Held by publication policy
 
@@ -55,4 +55,5 @@ Generation: `8e667ed81f83415171e8df282651124efcdead76fda09abcfa4adb80ba3349cc`
 
 ## Compatible assets published this run
 
-- knittube--arm-v7a--apk @ `21.50.522`: `knittube-morphe-v21.50.522-arm-v7a.apk` (knittube--arm-v7a--apk--21.50.522-a3ee708d)
+- knittube--arm-v7a--apk @ `21.51.370`: `knittube-morphe-v21.51.370-arm-v7a.apk` (knittube--arm-v7a--apk--21.51.370-48a2b6e3)
+- knittube--arm64-v8a--apk @ `21.51.370`: `knittube-morphe-v21.51.370-arm64-v8a.apk` (knittube--arm64-v8a--apk--21.51.370-48a2b6e3)
