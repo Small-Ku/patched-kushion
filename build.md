@@ -1,7 +1,7 @@
-<!-- patched-kushion-generation:07f4706f6e5149032bdccd57507bd8f2f61ad8c35e89577a606dfac542a332ae -->
-# Release 115
+<!-- patched-kushion-generation:28dc5239acbda10920ec30cd200205a474bc63dc03593351d1c1628f92dd29fd -->
+# Release 116
 
-Generation: `07f4706f6e5149032bdccd57507bd8f2f61ad8c35e89577a606dfac542a332ae`
+Generation: `28dc5239acbda10920ec30cd200205a474bc63dc03593351d1c1628f92dd29fd`
 
 ## Preferred declared variants
 
