@@ -1,18 +1,19 @@
 name = "KnitTube"
 status = "candidate"
+background_color = "FFFFFF"
 
 # V10 superellipse, symmetric about both axes.
 [outline.outer]
-a = 1.12
-b = 0.91
+a = 0.9632
+b = 0.7826
 power = 5.0
 
 # Symmetric fit to the original play glyph, with tangent circular fillets.
 [outline.hole]
-left = -0.32
-tip = 0.495
-half_height = 0.384
-fillet = 0.09
+left = -0.2752
+tip = 0.4257
+half_height = 0.33024
+fillet = 0.0774
 
 [sliders]
 "Outer Roundness X" = 0.2200000286102295

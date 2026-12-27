@@ -41,11 +41,11 @@ def retro_camera(size):
         d.rectangle(box(x0,0,x1,43),fill=c)
     return im.convert("RGBA")
 
-def bake_background(shadow, size, style, studio):
+def bake_background(shadow, size, style, studio, background_color=None):
     if style=="retro-camera":
         bg=retro_camera(size)
     else:
-        bg=Image.new("RGBA",(size,size),"#"+studio["canvas"]["background"])
+        bg=Image.new("RGBA",(size,size),"#"+(background_color or studio["canvas"]["background"]))
     soft=studio["shadow"]["soften_pixels"]
     shade=shadow.resize((soft,soft),Image.Resampling.BICUBIC).resize((size,size),Image.Resampling.BICUBIC)
     shade.putalpha(shade.getchannel("A").point(lambda a: round(a*studio["shadow"]["opacity"])))
@@ -100,7 +100,7 @@ def main():
     out=a.output
     if out.exists() and any(out.iterdir()):raise SystemExit("Output directory not empty: "+str(out))
     out.mkdir(parents=True,exist_ok=True)
-    bg=bake_background(sh,size,recipe.get("background","plain"),studio)
+    bg=bake_background(sh,size,recipe.get("background","plain"),studio,recipe.get("background_color"))
     alpha=fg.getchannel("A")
     if a.app in ("tube","messenger","music"):assert alpha.getpixel((size//2,size//2))==0,f"{a.app} hole is not transparent"
     assert alpha.getpixel((0,0))==0 and bg.getchannel("A").getextrema()==(255,255)

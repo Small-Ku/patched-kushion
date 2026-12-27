@@ -163,7 +163,8 @@ def build_scene(root, assets, studio, recipe):
     ic=sum((Vector((p.x,p.y)) for p in ring_inner),Vector((0,0)))/N
     sx=(max(p.x for p in ring_outer)-min(p.x for p in ring_outer))/2
     sy=(max(p.y for p in ring_outer)-min(p.y for p in ring_outer))/2
-    assert 1.0<sx<1.3 and 0.75<sy<1.05
+    assert math.isclose(sx, recipe["outline"]["outer"]["a"], abs_tol=1e-6)
+    assert math.isclose(sy, recipe["outline"]["outer"]["b"], abs_tol=1e-6)
 
     # Arc-length neighborhood blur of the hole contour. Rescale smoothed
     # coordinates to retain the original horizontal and vertical envelopes.
