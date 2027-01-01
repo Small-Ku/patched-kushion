@@ -238,5 +238,49 @@ certificates = ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         self.assertTrue(f.probe_sources(self.config, self.provenance))
 
 
+class MicroGPackageMigrationTest(unittest.TestCase):
+    def test_release_channels_preserve_independent_signed_packages(self):
+        config = f.load_config(Path(__file__).resolve().parents[1] / "config.toml")
+        sources = {source["name"]: source for source in config["source"]}
+        legacy = sources["MicroG-RE"]
+        current = sources["Morphe-MicroG"]
+        def release(version, entries, pre=False):
+            return {"tag_name": version, "prerelease": pre,
+                    "assets": [{"id": id, "name": name, "size": size}
+                               for id, name, size in entries]}
+        # The new stable release is from the same upstream repository but a
+        # different Android package; icon/noicon and prerelease are not aliases.
+        releases = [
+            release("8.0.1-dev.1", [(948282293, "microg-8.0.1-dev.1-icon-arm64-v8a.apk", 47358705)], True),
+            release("8.0.0", [
+                (940453605, "microg-8.0.0-icon-arm64-v8a.apk", 47358705),
+                (940453609, "microg-8.0.0-icon-armeabi-v7a.apk", 45126401),
+                (940453604, "microg-8.0.0-noicon-arm64-v8a.apk", 47358705),
+                (940453608, "microg-8.0.0-noicon.apk", 90000000),  # reject even if under size cap
+                (940453950, "microg-8.0.0.apk", 117881389),
+            ]),
+            release("7.6.2", [
+                (881400644, "microg-7.6.2-icon-arm64-v8a.apk", 46200000),
+                (881400649, "microg-7.6.2-noicon-arm64-v8a.apk", 46200000),
+            ]),
+        ]
+        with patch.object(f, "gh_json", return_value=releases):
+            for source, ids in ((legacy, {881400644}), (current, {940453605, 940453609})):
+                assets = f.matching_assets(source, max_repo_asset_size=config["max-repo-asset-size"],
+                                           newest_release_only=True)
+                self.assertEqual({asset.asset_id for asset in assets}, ids)
+        cert = "0B6C9515AFB195FAC59601696BA0A7907A0B217CCF720B43148427CCF64343E7"
+        old = f.ApkIdentity("app.revanced.android.gms", "255070343", "7.6.2", cert, "a"*64, ("arm64-v8a",))
+        new = f.ApkIdentity("app.morphe.android.gms", "255070352", "8.0.0", cert, "b"*64, ("arm64-v8a",))
+        f.validate_source_pins(legacy, old)
+        f.validate_source_pins(current, new)
+        with self.assertRaises(f.SourceError):
+            f.validate_source_pins(legacy, new)
+        with self.assertRaises(f.SourceError):
+            f.validate_source_pins(current, old)
+        with self.assertRaises(f.SourceError):
+            f.validate_source_pins(current, f.replace(new, certificate_sha256="0"*64))
+
+
 if __name__ == "__main__":
     unittest.main()

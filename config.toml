@@ -130,17 +130,28 @@ certificates = ["32250A4B5F3A6733DF57A3B9EC16C38D2C7FC5F2F693A9636F8F7B3BE354964
 "SFA-*-x86_64.apk" = ["x86_64"]
 "SFA-*-universal.apk" = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
 
+# Keep the established source key and Android package for third-party patches
+# and older Morphe builds. MicroG 8 is a separate install, not an APK update.
 [apps.MicroG-RE]
-display-name = "MicroG RE"
+display-name = "MicroG RE (legacy)"
 package-name = "app.revanced.android.gms"
 
 [apps.MicroG-RE.release]
 repository = "MorpheApp/MicroG-RE"
-asset-patterns = ["microg-*.apk"]
-# Recent releases publish icon and no-icon APKs for the same package/version/
-# ABI. Keep one canonical F-Droid artifact instead of treating the variants as
-# conflicting packages during provenance sync.
-asset-exclude-patterns = ["*-noicon-*"]
+asset-patterns = ["microg-7.*.apk"]
+# Keep one icon-bearing artifact per package/version/ABI.
+asset-exclude-patterns = ["*-noicon-*", "*-noicon.apk"]
+include-prereleases = false
+certificates = ["0B6C9515AFB195FAC59601696BA0A7907A0B217CCF720B43148427CCF64343E7"]
+
+[apps.Morphe-MicroG]
+display-name = "Morphe MicroG"
+package-name = "app.morphe.android.gms"
+
+[apps.Morphe-MicroG.release]
+repository = "MorpheApp/MicroG-RE"
+asset-patterns = ["microg-8.*.apk"]
+asset-exclude-patterns = ["*-noicon-*", "*-noicon.apk"]
 include-prereleases = false
 certificates = ["0B6C9515AFB195FAC59601696BA0A7907A0B217CCF720B43148427CCF64343E7"]
 
