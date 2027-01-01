@@ -89,14 +89,20 @@ assert sing_release["include-prereleases"] is True
 assert sing_release["certificates"] == [
     "32250A4B5F3A6733DF57A3B9EC16C38D2C7FC5F2F693A9636F8F7B3BE3549641"
 ]
-microg_re = apps["MicroG-RE"]
-assert microg_re["package-name"] == "app.revanced.android.gms"
-assert microg_re["release"]["repository"] == "MorpheApp/MicroG-RE"
-assert microg_re["release"]["asset-patterns"] == ["microg-*.apk"]
-assert microg_re["release"]["asset-exclude-patterns"] == ["*-noicon-*"]
-assert microg_re["release"]["certificates"] == [
-    "0B6C9515AFB195FAC59601696BA0A7907A0B217CCF720B43148427CCF64343E7"
-]
+for name, package, pattern in (
+    ("MicroG-RE", "app.revanced.android.gms", "microg-7.*.apk"),
+    ("Morphe-MicroG", "app.morphe.android.gms", "microg-8.*.apk"),
+):
+    app = apps[name]
+    release = app["release"]
+    assert app["package-name"] == package
+    assert release["repository"] == "MorpheApp/morphe-microg"
+    assert release["asset-patterns"] == [pattern]
+    assert release["asset-exclude-patterns"] == ["*-noicon-*", "*-noicon.apk"]
+    assert release["include-prereleases"] is False
+    assert release["certificates"] == [
+        "0B6C9515AFB195FAC59601696BA0A7907A0B217CCF720B43148427CCF64343E7"
+    ]
 
 fdroid = config["fdroid"]
 assert fdroid["max-repo-asset-size"] == 104857600

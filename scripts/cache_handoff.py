@@ -53,13 +53,8 @@ def validate_source(root: Path, version: str) -> None:
 
 
 def validate_stock(root: Path, target: str, version: str, arch: str) -> None:
-    if (root / "skip.json").is_file():
-        meta = load(root / "skip.json")
-        if meta.get("schemaVersion") != 1:
-            raise SystemExit("cached stock skip marker has unsupported schema")
-        if (str(meta.get("target", "")), str(meta.get("arch", ""))) != (target, arch):
-            raise SystemExit("cached stock skip marker axes mismatch")
-        return
+    if (root / "skip.json").exists():
+        raise SystemExit("cached stock skip marker is not reusable")
     if load(root / "stock.json").get("schemaVersion") == 2:
         from stock_cache import validate_normalized
         validate_normalized(root, target, version, arch)

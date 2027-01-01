@@ -97,10 +97,26 @@ assert 'actions: read' in build[:build.index('jobs:')]
 
 collect = build[build.index('  collect:\n'):build.index('  arch:\n')]
 assert 'Set Up Locked Toolchain' not in collect
+# A planner cache hit skips source, but a successful collect can still produce
+# a matrix. Override the implicit success() check on skipped ancestors.
+arch_job = build[build.index('  arch:\n'):build.index('  validate-handoff:\n')]
+assert "if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_arches == '1' }}" in arch_job
 
 stock = arch[arch.index('  stock:\n'):arch.index('  patch:\n')]
 assert stock.index('Restore Prepared Stock Cache') < stock.index('Set Up Locked Toolchain')
 assert stock.index('Validate Prepared Stock Cache') < stock.index('Set Up Locked Toolchain')
+# A raw restore hit may be a stale negative or corrupt cache. Every downstream
+# source/stock path follows the independently validated positive-only output.
+gate = stock[stock.index('  - name: Validate Prepared Stock Cache'):stock.index('  - name: Time Source Cache Restore')]
+assert 'id: stock_accepted' in gate and 'echo "hit=$accepted"' in gate
+assert 'cache_handoff.py stock' in gate and 'stock_cache.py cacheable' in gate
+assert 'rm -rf -- stock-result' in gate
+flow = stock[stock.index('  - name: Time Source Cache Restore'):stock.index('  - name: Time Stock Cache Save')]
+assert 'stock_cache.outputs.cache-hit' not in flow
+assert 'stock_accepted.outputs.hit' in flow
+# Cache keys are immutable: do not try to overwrite a rejected exact hit.
+save = stock[stock.index('  - name: Time Stock Cache Save'):stock.index('  - name: Retain Stock Cache Measurements')]
+assert "steps.stock_cache.outputs.cache-hit != 'true'" in save
 assert stock.index('Restore Planner-Pruned Source Cache') < stock.index('Set Up Locked Toolchain')
 planner_source = stock[stock.index('Restore Planner-Pruned Source Cache'):stock.index('Validate Planner-Pruned Source Cache')]
 assert 'path: source-result' in planner_source

@@ -231,7 +231,22 @@ def validate_normalized(root: Path, target: str, version: str, arch: str, source
 
 
 def cacheable(root: Path) -> bool:
-    if (root / "stock.json").is_file() and load(root / "stock.json").get("schemaVersion") == 2:
+    """Only successful, prepared stock is reusable across source generations.
+
+    A same-wave skip may describe transient provider failure, not an immutable
+    statement about a version/ABI. Never persist it as a positive cache hit.
+    The workflow independently validates the artifact and security digest.
+    """
+    if (root / "skip.json").exists():
+        return False
+    metadata = root / "stock.json"
+    if not metadata.is_file():
+        return False
+    meta = load(metadata)
+    if (meta.get("schemaVersion") != 1 or meta.get("stockValidated") is not True
+            or meta.get("securityValidated") is not True
+            or not (root / "stock.apk").is_file()
+            or not (root / "stock.security.json").is_file()):
         return False
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) < POLICY["maxPreparedBytes"]
 

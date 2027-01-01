@@ -1,8 +1,11 @@
 package de.kwoo.shion.patches.knit
 
+import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import de.kwoo.shion.patches.identity.android
+import de.kwoo.shion.patches.identity.googleDistributionIdentities
+import de.kwoo.shion.patches.identity.googleDistributionInputs
 import de.kwoo.shion.patches.identity.setAndroid
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -25,6 +28,7 @@ private val knitBrands = mapOf(
 )
 
 internal fun knitBrandFor(packageName: String): KnitBrand? = knitBrands[packageName]
+    ?: googleDistributionIdentities.firstOrNull { it.intermediate == packageName }?.let { knitBrands[it.target] }
 
 private const val KNIT_ICON = "@mipmap/knit_launcher"
 
@@ -107,7 +111,9 @@ val knitLauncherBrandingPatch = bytecodePatch(
     description = "Adds Knit launcher names and textile icon resources.",
     default = false,
 ) {
-    compatibleWith(*knitBrands.keys.toTypedArray())
+    compatibleWith(*(knitBrands.keys + googleDistributionInputs).map {
+        Compatibility(it, requireNotNull(knitBrandFor(it)).launcherName)
+    }.toTypedArray())
     dependsOn(knitLauncherResources)
     execute { }
 }
