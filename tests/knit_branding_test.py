@@ -18,6 +18,8 @@ from knit_artwork import RESOURCE_PATHS
 import prepare_knit_artwork as artwork_build
 from prepare_knit_artwork import verify_sources, artwork_source_digest, cache_key
 
+MICROG_FIXTURE_FINGERPRINT = hashlib.sha1(b"synthetic MicroG fixture certificate", usedforsecurity=False).hexdigest()
+
 RESOURCE_OUTPUT = "\n".join([
     "resource 0x7f110032 mipmap/knit_launcher",
     "resource 0x7f110033 drawable/knit_launcher_background",
@@ -28,15 +30,29 @@ RESOURCE_OUTPUT = "\n".join([
 
 
 
-def manifest_output(package: str, name: str, icon: str = "@0x7f110032") -> str:
+def manifest_output(package: str, name: str, icon: str = "@0x7f110032", *,
+                    microg_upstream: str | None = None) -> str:
     cert = ""
+    queries = ""
+    if microg_upstream is not None:
+        queries = """    E: queries (line=1)
+      E: package (line=1)
+        A: android:name="app.morphe.android.gms"
+"""
+        cert = f"""      E: meta-data (line=2)
+        A: android:name="app.morphe.android.gms.SPOOFED_PACKAGE_NAME"
+        A: android:value="{microg_upstream}"
+      E: meta-data (line=2)
+        A: android:name="app.morphe.android.gms.SPOOFED_PACKAGE_SIGNATURE"
+        A: android:value="{MICROG_FIXTURE_FINGERPRINT}"
+"""
     if name == "Knitstagram":
         cert = '      E: meta-data (line=2)\n        A: android:name="app.morphe.ORIGINAL_SIGNATURE"\n        A: android:value="' + base64.b64encode(b"fixture certificate").decode() + '"\n'
     return f"""\
 N: android=http://schemas.android.com/apk/res/android
   E: manifest (line=1)
     A: package="{package}" (Raw: "{package}")
-    E: application (line=2)
+{queries}    E: application (line=2)
       A: android:label(0x01010001)="{name}" (Raw: "{name}")
       A: android:icon(0x01010002)={icon}
       A: android:roundIcon(0x0101052c)={icon}
@@ -132,8 +148,10 @@ def main() -> None:
     output = io.StringIO()
     try:
         for target, (package, name) in kushion_patches.KNIT_TARGETS.items():
-            validate_knit_branding.run = lambda *command, p=package, n=name: (
-                RESOURCE_OUTPUT if "resources" in command else manifest_output(p, n)
+            upstream = config[target]["upstream-package"]
+            microg = upstream if target in {"KnitTube", "KnitMusic"} else None
+            validate_knit_branding.run = lambda *command, p=package, n=name, m=microg: (
+                RESOURCE_OUTPUT if "resources" in command else manifest_output(p, n, microg_upstream=m)
             )
             sys.argv = ["validate_knit_branding.py", "--apk", str(ROOT / "tests/fixture.apk"),
                         "--target", target, "--package", package, "--aapt", "aapt", "--aapt2", "aapt2"]
@@ -142,7 +160,6 @@ def main() -> None:
             fixture.write_bytes(b"fixture")
             with contextlib.redirect_stdout(output):
                 validate_knit_branding.main()
-            upstream = config[target]["upstream-package"]
             validate_knit_branding.run = lambda *command, p=upstream, n=name: (
                 RESOURCE_OUTPUT if "resources" in command else manifest_output(p, n)
             )
@@ -162,7 +179,8 @@ def main() -> None:
 
         validate_knit_branding.run = lambda *command: (
             RESOURCE_OUTPUT if "resources" in command
-            else manifest_output("de.kwoo.shion.music", "Wrong launcher label")
+            else manifest_output("de.kwoo.shion.music", "Wrong launcher label",
+                                 microg_upstream=config["KnitMusic"]["upstream-package"])
         )
         sys.argv = ["validate_knit_branding.py", "--apk", str(fixture), "--target", "KnitMusic",
                     "--package", "de.kwoo.shion.music", "--aapt", "aapt", "--aapt2", "aapt2"]
@@ -172,6 +190,27 @@ def main() -> None:
             assert "application label mismatch" in str(exc)
         else:
             raise AssertionError("validator accepted a non-Knit launcher label")
+        valid_manifest = manifest_output(
+            "de.kwoo.shion.music", "KnitMusic",
+            microg_upstream=config["KnitMusic"]["upstream-package"],
+        )
+        for bad_manifest, expected_error in (
+            (manifest_output("de.kwoo.shion.music", "KnitMusic"), "original package"),
+            (valid_manifest.replace('A: android:value="com.google.android.apps.youtube.music"',
+                                    'A: android:value="com.example.invalid"'), "original package"),
+            (valid_manifest.replace(MICROG_FIXTURE_FINGERPRINT, "invalid"), "certificate"),
+            (valid_manifest.replace('A: android:name="app.morphe.android.gms"',
+                                    'A: android:name="com.example.invalid"'), "package visibility"),
+        ):
+            validate_knit_branding.run = lambda *command, m=bad_manifest: (
+                RESOURCE_OUTPUT if "resources" in command else m
+            )
+            try:
+                validate_knit_branding.main()
+            except SystemExit as exc:
+                assert expected_error in str(exc), str(exc)
+            else:
+                raise AssertionError("validator accepted a malformed MicroG 8 manifest")
         fixture.unlink()
     finally:
         validate_knit_branding.run = original_run

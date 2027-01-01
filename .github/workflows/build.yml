@@ -503,7 +503,7 @@ jobs:
   arch:
     name: ${{ inputs.target }} / ${{ matrix.entry.version }} / ${{ matrix.entry.branch.arch }}
     needs: collect
-    if: needs.collect.outputs.has_arches == '1'
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_arches == '1' }}
     strategy:
       fail-fast: false
       matrix:

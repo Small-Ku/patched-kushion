@@ -209,6 +209,9 @@ apply_kushion_patches() {
 			;;
 		*) return 1 ;;
 		esac
+	elif isoneof "$target" KnitTube KnitMusic && [ "$mode" = apk ]; then
+		required_patch='Knit Google distribution identity'
+		options='--exclusive -e "Knit Google distribution identity" -e "Knit launcher branding"'
 	elif ! isoneof "$mode" apk module; then
 		return 1
 	fi

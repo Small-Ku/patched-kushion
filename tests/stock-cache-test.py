@@ -49,10 +49,49 @@ class StockCacheTest(unittest.TestCase):
             self.assertTrue(self.prepare(arch))
             return cache.validate_normalized(self.output, "App", "1.0", arch)
 
+    def prepared_stock_fixture(self):
+        self.output.mkdir(parents=True, exist_ok=True)
+        apk = self.output / "stock.apk"
+        apk.write_bytes(b"verified prepared fixture")
+        sha = cache.sha256(apk)
+        cache.write(self.output / "stock.json", {
+            "schemaVersion": 1, "target": "App", "version": "1.0", "arch": "arm64-v8a",
+            "sha256": sha, "stockValidated": True, "securityValidated": True,
+            "fingerprintSha256": "ABC",
+        })
+        cache.write(self.output / "stock.security.json", {
+            "artifactSha256": sha, "comparisonSha256": "ABC",
+        })
+
     def test_small_miss_keeps_prepared_stock_path(self):
         self.assertFalse(self.prepare())
         self.assertFalse((self.output / "stock.json").exists())
+        self.assertFalse(cache.cacheable(self.output))
+        self.prepared_stock_fixture()
+        from cache_handoff import validate_stock
+        validate_stock(self.output, "App", "1.0", "arm64-v8a")
         self.assertTrue(cache.cacheable(self.output))
+
+    def test_negative_stock_cache_never_reused_even_with_old_ready_status(self):
+        # Actual release-117 negative cache shape: stock stage saw skip only,
+        # looked up the exact key, and called the tiny restored directory ready.
+        cache.write(self.output / "skip.json", {
+            "schemaVersion": 1, "target": "KnitPhotos", "arch": "arm64-v8a",
+            "mode": "apk", "reason": "No configured stock source could acquire arm64-v8a for com.google.android.apps.photos 8.4.0.1038368332",
+        })
+        cache.write(self.output / "status.json", {
+            "schemaVersion": 1, "status": "ready", "outcome": "cache-hit",
+            "target": "KnitPhotos", "version": "8.4.0.1038368332", "arch": "arm64-v8a",
+        })
+        from cache_handoff import validate_stock
+        self.assertFalse(cache.cacheable(self.output))
+        with self.assertRaisesRegex(SystemExit, "skip marker is not reusable"):
+            validate_stock(self.output, "KnitPhotos", "8.4.0.1038368332", "arm64-v8a")
+        # Inconsistent mixed handoff must not be reused either.
+        self.prepared_stock_fixture()
+        self.assertFalse(cache.cacheable(self.output))
+        with self.assertRaisesRegex(SystemExit, "skip marker is not reusable"):
+            validate_stock(self.output, "App", "1.0", "arm64-v8a")
 
     def test_large_hit_is_offline_and_needs_no_merged_apk(self):
         self.large()
@@ -171,11 +210,12 @@ class StockCacheTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "path/bucket mismatch"):
             cache.seal_source(self.root, "source-key")
     def test_size_cap_includes_embedded_splits(self):
-        self.output.mkdir()
-        (self.output / "stock.apk").write_bytes(b"123")
-        (self.output / "stock-splits").mkdir()
-        (self.output / "stock-splits/base.apk").write_bytes(b"456")
-        with patch.dict(cache.POLICY, maxPreparedBytes=6):
+        self.prepared_stock_fixture()
+        before = sum(p.stat().st_size for p in self.output.rglob("*") if p.is_file())
+        with patch.dict(cache.POLICY, maxPreparedBytes=before + 3):
+            self.assertTrue(cache.cacheable(self.output))
+            (self.output / "stock-splits").mkdir()
+            (self.output / "stock-splits/base.apk").write_bytes(b"456")
             self.assertFalse(cache.cacheable(self.output))
 
 

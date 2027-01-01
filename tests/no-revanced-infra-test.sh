@@ -25,9 +25,9 @@ do
   fi
 done
 
-# MicroG RE deliberately keeps this package identity for compatibility. It is
-# not an external ReVanced service dependency and must not be renamed here.
-grep -Fq 'app.revanced.android.gms' config.toml
+# Morphe MicroG 8 changed its own Android package identity upstream. The
+# stable Knit install identities are a separate distribution contract.
+grep -Fq 'package-name = "app.morphe.android.gms"' config.toml
 
 test ! -e bin/paccer.jar
 test ! -e bin/dexlib2.jar

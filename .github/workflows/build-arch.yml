@@ -94,39 +94,53 @@ jobs:
         run: python3 scripts/cache_metrics.py record --clock .stock-restore.clock --root stock-result --report stock-cache-metrics.json --stage stock --operation restore --hit '${{ steps.stock_cache.outputs.cache-hit }}' --key 'patched-kushion-stock-v3-${{ inputs.branch_key }}-${{ inputs.source_cache_key }}-${{ inputs.stock_policy_hash }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/stock_policy.py', 'scripts/cache_handoff.py') }}'
 
       - name: Validate Prepared Stock Cache
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit == 'true'
+        id: stock_accepted
+        if: steps.stock_need.outputs.needed == 'true'
         shell: bash
+        env:
+          STOCK_CACHE_HIT: ${{ steps.stock_cache.outputs.cache-hit }}
         run: |
-          scripts/cache_handoff.py stock --root stock-result --target '${{ inputs.target }}' --version '${{ inputs.version }}' --arch '${{ inputs.arch }}'
-          test "$(python3 scripts/stock_cache.py cacheable --root stock-result)" = true
+          set -euo pipefail
+          accepted=false
+          if [ "$STOCK_CACHE_HIT" = true ]; then
+            if scripts/cache_handoff.py stock --root stock-result --target '${{ inputs.target }}' --version '${{ inputs.version }}' --arch '${{ inputs.arch }}' &&
+               [ "$(python3 scripts/stock_cache.py cacheable --root stock-result)" = true ]; then
+              accepted=true
+            else
+              echo 'Ignoring non-reusable restored stock; preparing from the verified source handoff.'
+              # Only the Actions-restored transient handoff, never a source or release artifact.
+              rm -rf -- stock-result
+            fi
+          fi
+          echo "hit=$accepted" >> "$GITHUB_OUTPUT"
 
       - name: Time Source Cache Restore
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && inputs.source_strategy == 'source-cache'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && inputs.source_strategy == 'source-cache'
         run: python3 scripts/cache_metrics.py start --clock .source-restore.clock
 
       - name: Restore Planner-Pruned Source Cache
         id: source_cache
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && inputs.source_strategy == 'source-cache'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && inputs.source_strategy == 'source-cache'
         uses: actions/cache/restore@v6
         with:
           path: source-result
           key: patched-kushion-source-v3-${{ inputs.target_key }}-${{ inputs.source_cache_key }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}
 
       - name: Record Source Cache Restore
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && inputs.source_strategy == 'source-cache'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && inputs.source_strategy == 'source-cache'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/cache_metrics.py record --clock .source-restore.clock --root source-result --report source-cache-metrics.json --stage source --operation restore --hit '${{ steps.source_cache.outputs.cache-hit }}' --key 'patched-kushion-source-v3-${{ inputs.target_key }}-${{ inputs.source_cache_key }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}'
 
       - name: Validate Planner-Pruned Source Cache
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit == 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit == 'true'
         shell: bash
         run: |
           scripts/cache_handoff.py source --root source-result --version '${{ inputs.version }}'
           python3 scripts/stock_cache.py source --root source-result --source-key '${{ inputs.source_cache_key }}'
 
       - name: Materialize Planner-Pruned Source Cache
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit == 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit == 'true'
         shell: bash
         env:
           BUILD_ARCH: ${{ inputs.arch }}
@@ -146,11 +160,11 @@ jobs:
           fi
 
       - name: Set Up Locked Toolchain
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true'
         uses: ./.github/actions/setup-toolchain
 
       - name: Restore Verified Helper Cache
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true'
         uses: actions/cache@v6
         with:
           path: ${{ env.PATCHED_KUSHION_CACHE_DIR }}/tools
@@ -159,26 +173,26 @@ jobs:
             patched-kushion-tools-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Select Android Build Tools
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true'
         shell: bash
         run: pixi run android-tools
 
       - name: Download Shared Source Metadata
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-meta
           path: stock-source
 
       - name: Download Source DAG for Cache-Race Recovery
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && (inputs.source_strategy == 'stock-cache' || (inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit != 'true'))
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && (inputs.source_strategy == 'stock-cache' || (inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit != 'true'))
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.wave_key }}-graph
           path: source-discovery
 
       - name: Recover Source After Planner Cache Race
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && (inputs.source_strategy == 'stock-cache' || (inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit != 'true'))
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && (inputs.source_strategy == 'stock-cache' || (inputs.source_strategy == 'source-cache' && steps.source_cache.outputs.cache-hit != 'true'))
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -218,7 +232,7 @@ jobs:
           fi
 
       - name: Detect Shared Source
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true'
         id: shared
         env:
           BUILD_ARCH: ${{ inputs.arch }}
@@ -232,49 +246,49 @@ jobs:
           echo "branch_available=$(jq -r --arg arch "$BUILD_ARCH" '(.availableBuildArches // []) | index($arch) != null' stock-source/source.json)" >> "$GITHUB_OUTPUT"
 
       - name: Download Shared Common Splits
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-common
           path: stock-source/common
 
       - name: Download Shared ABI Splits
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.branch_available == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch != 'universal'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.branch_available == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch != 'universal'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-${{ inputs.arch }}
           path: stock-source/abi/${{ inputs.arch }}
 
       - name: Download Shared arm64-v8a Splits for Universal
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_arm64_v8a == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_arm64_v8a == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-arm64-v8a
           path: stock-source/abi/arm64-v8a
 
       - name: Download Shared arm-v7a Splits for Universal
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_arm_v7a == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_arm_v7a == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-arm-v7a
           path: stock-source/abi/arm-v7a
 
       - name: Download Shared x86_64 Splits for Universal
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_x86_64 == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_x86_64 == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-x86_64
           path: stock-source/abi/x86_64
 
       - name: Download Shared x86 Splits for Universal
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_x86 == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && steps.shared.outputs.has_x86 == 'true' && inputs.source_strategy != 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache' && inputs.arch == 'universal'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-x86
           path: stock-source/abi/x86
 
       - name: Download Architecture Source Payload
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true' && steps.shared.outputs.available == 'true' && inputs.source_strategy == 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true' && steps.shared.outputs.available == 'true' && inputs.source_strategy == 'branches' && inputs.source_strategy != 'stock-cache' && inputs.source_strategy != 'source-cache'
         uses: actions/download-artifact@v8
         with:
           name: source-${{ inputs.source_key }}-${{ inputs.arch }}
@@ -282,7 +296,7 @@ jobs:
 
       - name: Prepare Size-Aware Stock Handoff
         id: stock_build
-        if: steps.stock_need.outputs.needed == 'true' && steps.stock_cache.outputs.cache-hit != 'true'
+        if: steps.stock_need.outputs.needed == 'true' && steps.stock_accepted.outputs.hit != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -304,7 +318,7 @@ jobs:
         if: steps.stock_need.outputs.needed == 'true'
         shell: bash
         env:
-          STOCK_CACHE_HIT: ${{ steps.stock_cache.outputs.cache-hit }}
+          STOCK_CACHE_HIT: ${{ steps.stock_accepted.outputs.hit }}
           STOCK_EXIT_CODE: ${{ steps.stock_build.outputs.exit_code }}
         run: |
           set -euo pipefail

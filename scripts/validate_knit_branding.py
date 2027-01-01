@@ -76,6 +76,34 @@ def find_app(root: Node) -> Node:
     return app
 
 
+def validate_microg8_identity(root: Node, app: Node, expected_package: str, upstream: str) -> None:
+    """Check the final APK's service contract, not just its launcher package."""
+    vendor = "app.morphe.android.gms"
+    metadata = {}
+    for node in app.children:
+        if node.tag == "meta-data" and node.attrs.get("name", "").startswith(vendor + ".SPOOFED_PACKAGE_"):
+            key = node.attrs["name"]
+            if key in metadata:
+                raise SystemExit("Ambiguous Morphe MicroG 8 metadata")
+            metadata[key] = node.attrs.get("value", "")
+    if metadata.get(vendor + ".SPOOFED_PACKAGE_NAME") != upstream:
+        raise SystemExit("Morphe MicroG 8 original package is missing or wrong")
+    if not re.fullmatch(r"[0-9a-f]{40}", metadata.get(vendor + ".SPOOFED_PACKAGE_SIGNATURE", "")):
+        raise SystemExit("Morphe MicroG 8 original certificate metadata is missing or malformed")
+    manifest = next(node for node in root.children if node.tag == "manifest")
+    if not any(
+        entry.tag == "package" and entry.attrs.get("name") == vendor
+        for child in manifest.children if child.tag == "queries" for entry in child.children
+    ):
+        raise SystemExit("Morphe MicroG 8 package visibility is missing")
+    pending = [manifest]
+    while pending:
+        node = pending.pop()
+        if any("app.morphe." + expected_package in value for value in node.attrs.values()):
+            raise SystemExit("Intermediate Knit package remains in the final APK manifest")
+        pending.extend(node.children)
+
+
 def validate_original_certificate(app: Node, pins: list[str]) -> None:
     """Validate the certificate consumed by Piko, not the APK signing block."""
     values = [node.attrs.get("value", "") for node in app.children
@@ -134,6 +162,9 @@ def main() -> None:
 
     root = xmltree(manifest_text)
     app = find_app(root)
+    if args.mode == "apk" and args.target in {"KnitTube", "KnitMusic"}:
+        config = read_toml(Path(__file__).resolve().parents[1] / "config.toml")
+        validate_microg8_identity(root, app, expected_package, config["apps"][args.target]["upstream-package"])
     if args.target == "Knitstagram":
         config = read_toml(Path(__file__).resolve().parents[1] / "config.toml")
         upstream = config["apps"][args.target]["upstream-package"]
