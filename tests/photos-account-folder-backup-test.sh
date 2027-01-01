@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fixtures=tests/fixtures/photos-account-backup
 src=kushion-patches/extensions/photos-account-backup/src/main/java/de/kwoo/shion/extension/photos/AccountScopedFolders.java
-for profile in 7.99 8.3; do
+for profile in 7.99 8.3 8.4-arm64; do
   generated="$tmp/$profile"
   python3 "$fixtures/generate-binding-fixture.py" "$profile" "$generated"
   javac -d "$generated" "$fixtures"/android/content/*.java "$fixtures"/android/util/*.java \
