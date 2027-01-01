@@ -52,7 +52,14 @@ class ControllerTest(unittest.TestCase):
     def completion(self, root, candidate, conclusion='success', prefix='fixture-1-01'):
         wave_key = f'{prefix}-{candidate["versionKey"]}'
         marker = root / f'wave-completion-{wave_key}' / 'candidate-completion.json'
-        write(marker, dict(schemaVersion=1,target='Fixture',version=candidate['version'],waveKey=wave_key,conclusion=conclusion))
+        write(marker, dict(
+            schemaVersion=1,
+            target='Fixture',
+            version=candidate['version'],
+            waveKey=wave_key,
+            sourceCodePolicy=candidate.get('codePolicy', 'declared'),
+            conclusion=conclusion,
+        ))
         return marker
 
     def test_wave_handoff_preserves_siblings_and_advances(self):
@@ -181,6 +188,64 @@ class ControllerTest(unittest.TestCase):
         self.assertNotIn("executionPolicy",projected)
         self.assertEqual(projected["versions"][0]["compatibility"],"forward-probe")
 
+    def test_same_version_forward_source_receipt_and_publication_identity(self):
+        from ranked_controller import candidate_branches, expected_variants
+        from version_fanout import (
+            next_ranked_wave, collect, source_candidate_key, resolve_stock_candidate_identity,
+        )
+        from publish_release import accepted_input_id, compatibility_kind
+        version, arch = "458.0.0.58.163", "arm64-v8a"
+        v = dict(key="fixture--arm64-v8a--apk",arch=arch,target="Fixture",mode="apk",
+                 inputBase="fixture",candidateInputIds={version:"declared-input"},
+                 declaredVersionCodes={version:386421780},forwardCompatibility=True,
+                 sourcePolicyHash="source",reuseByInputId={},optional=False)
+        b = dict(key="fixture--arm64-v8a",arch=arch,optional=False,sourcePriority="required",
+                 stockPolicyHash="stock",variants=[v])
+        provider = dict(source="apkpure",status="ready",versions=[version],
+                        abiCoverageCompleteVersions=[version],abiCoverage={version:[arch]})
+        graph = dict(kind="source-acquisition-dag",executionPolicy="ranked",
+                     declaredVersions=[version],forwardProbeVersions=[],versionTraversal=[version],
+                     versions=[dict(version=version,compatibility="declared",branchSources=["apkpure"])],
+                     abiVersionRanking=rank_abi_versions([], [version], [provider], [b], include_forward_code=True),
+                     nodes=[],edges=[],acquisitionOrder=[])
+        first=next_ranked_wave(graph,[b],{},target="Fixture")["source"][0]
+        self.assertEqual(first["codePolicy"],"declared")
+        key,identity=next(iter(expected_variants(first,"Fixture").items()))
+        rejected={**identity,"schemaVersion":1,"status":"failed","failed":True,
+                  "failureClass":"source","category":"source-unavailable"}
+        no_source={key:(rejected,None)}
+        forward=next_ranked_wave(graph,[b],no_source,target="Fixture")["source"][0]
+        self.assertEqual(forward["codePolicy"],"forward-version-code")
+        patch_failure={key:({**rejected,"failureClass":"compatibility","category":"patch-incompatible"},None)}
+        self.assertEqual(next_ranked_wave(graph,[b],patch_failure,target="Fixture")["source"],[])
+        self.assertNotEqual(first["versionKey"],forward["versionKey"])
+        self.assertEqual(forward["sourceCacheKey"],"")
+        projected=exact_graph(graph,version,"forward-version-code")
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)
+            status=dict(schemaVersion=1,target="Fixture",version=version,codePolicy="forward-version-code",
+                        versionKey=forward["versionKey"],sourceKey="fixture-forward",strategy="branches",ready=True)
+            write(p/"source-status.json",status)
+            receipt=resolve_stock_candidate_identity(forward["arches"],version,arch,"forward-version-code",386421837)
+            write(p/"source.json",dict(schemaVersion=2,target="Fixture",version=version,status="ready",
+                      sourceCodePolicy="forward-version-code",availableBuildArches=[arch],
+                      stockVersionCodes={arch:receipt}))
+            rows,_=collect(projected,p,forward["arches"],code_policy="forward-version-code")
+            self.assertEqual(len(rows),1)
+            result=rows[0]["branch"]["variants"][0]
+            self.assertNotEqual(first["sourceCacheKey"],rows[0]["sourceCacheKey"])
+            self.assertNotEqual(identity["inputId"],result["inputId"])
+            self.assertEqual(accepted_input_id(v,version,"forward-version-code",386421837),result["inputId"])
+            self.assertIsNone(accepted_input_id(v,version,"declared",386421837))
+            self.assertEqual(compatibility_kind(v,version,"forward-version-code"),"forward-compatible")
+            # A receipt claiming the original declared code must never satisfy forward.
+            bad={**receipt,"actualVersionCode":386421780}
+            write(p/"source.json",dict(schemaVersion=2,target="Fixture",version=version,status="ready",
+                      sourceCodePolicy="forward-version-code",availableBuildArches=[arch],
+                      stockVersionCodes={arch:bad}))
+            with self.assertRaises(SystemExit):
+                collect(projected,p,forward["arches"],code_policy="forward-version-code")
+
     def test_source_rejection_requires_all_providers(self):
         status={"diagnostics":{"providerAttempts":[{"provider":"apkpure","arch":"x86","status":"rejected","category":"wrong-abi"}],"events":[]}}
         self.assertTrue(source_rejection(self.graph,"5.0","x86",status))
@@ -190,6 +255,138 @@ class ControllerTest(unittest.TestCase):
         self.graph["versions"][0]["branchSources"].pop()
         status["diagnostics"]["events"].append({"arch":"","category":"metadata-request-failed"})
         self.assertFalse(source_rejection(self.graph,"5.0","x86",status))
+
+    def test_wave_fixture_identity_contract_and_handoff(self):
+        import os
+        import shutil
+        from unittest.mock import patch
+        from ranked_controller import read
+        from ranked_wave import evaluate
+        import ranked_wave_fixture as wf
+
+        plan, graph = wf.fixture_plan(REPO)
+        target = plan['targets'][0]
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            apk_in = root / "apk"
+            apk_in.mkdir()
+            for v in wf.VERSIONS[:2]:
+                (apk_in / f"fixture-{v}.apk").write_bytes(f"fixture-{v}".encode())
+
+            _, state0 = evaluate(
+                plan, target, graph, None, root / "empty", root / "empty",
+                root / "wave0", completions=root / "empty", wave_prefix="wavefixture-1-00",
+            )
+
+            def run_candidate(candidate, out_dir, completions_dir, prefix):
+                wave_key = f"{prefix}-{candidate['versionKey']}"
+                env = {
+                    "TARGET": wf.TARGET,
+                    "VERSION": candidate["version"],
+                    "CODE_POLICY": candidate["codePolicy"],
+                    "ARCHES": json.dumps(candidate["arches"]),
+                }
+                with patch.dict(os.environ, env):
+                    try:
+                        wf.candidate(apk_in, out_dir / candidate["versionKey"])
+                        conclusion = "success"
+                    except SystemExit:
+                        conclusion = "failure"
+                write(
+                    completions_dir / f"wave-completion-{wave_key}" / "candidate-completion.json",
+                    dict(
+                        schemaVersion=1, target=wf.TARGET, version=candidate["version"],
+                        waveKey=wave_key, sourceCodePolicy=candidate["codePolicy"], conclusion=conclusion,
+                    ),
+                )
+
+            w1_raw = root / "w1-raw"
+            w1_comp = root / "w1-comp"
+            for candidate in state0["source"]:
+                run_candidate(candidate, w1_raw, w1_comp, "wavefixture-1-01")
+
+            result_path = next((w1_raw / "3.0-a416ea84" / "variants").glob("*/result.json"))
+            result_row = read(result_path)
+            self.assertEqual(result_row["sourceCodePolicy"], "declared")
+            status_row = read(w1_raw / "3.0-a416ea84" / "source" / "source-status.json")
+            self.assertEqual(status_row["codePolicy"], "declared")
+            source_row = read(w1_raw / "3.0-a416ea84" / "source" / "source.json")
+            self.assertEqual(source_row["sourceCodePolicy"], "declared")
+
+            # Removing sourceCodePolicy from a variant result must still fail closed.
+            bad_raw = root / "w1-bad-raw"
+            shutil.copytree(w1_raw, bad_raw)
+            bad_result_path = next((bad_raw / "3.0-a416ea84" / "variants").glob("*/result.json"))
+            stripped = {k: v for k, v in read(bad_result_path).items() if k != "sourceCodePolicy"}
+            write(bad_result_path, stripped)
+            with self.assertRaisesRegex(ValueError, "wave result identity mismatch"):
+                evaluate(
+                    plan, target, graph, state0, bad_raw, w1_raw,
+                    root / "wave1-bad", completions=w1_comp, wave_prefix="wavefixture-1-01",
+                )
+
+            m1, state1 = evaluate(
+                plan, target, graph, state0, w1_raw, w1_raw,
+                root / "wave1", completions=w1_comp, wave_prefix="wavefixture-1-01",
+            )
+            self.assertEqual([(c["version"], [b["arch"] for b in c["arches"]]) for c in m1], [("2.0", ["arm-v7a"])])
+
+            w2_raw = root / "w2-raw"
+            w2_comp = root / "w2-comp"
+            for candidate in state1["source"]:
+                run_candidate(candidate, w2_raw, w2_comp, "wavefixture-1-02")
+            m2, _ = evaluate(
+                plan, target, graph, state1, w2_raw, w2_raw,
+                root / "wave2", completions=w2_comp, wave_prefix="wavefixture-1-02",
+            )
+            self.assertEqual(m2, [])
+
+            merged_results = root / "all-results"
+            shutil.copytree(root / "wave1" / "variants", merged_results / "wave1")
+            shutil.copytree(root / "wave2" / "variants", merged_results / "wave2")
+            all_comp = root / "all-comp"
+            for comp_root in (w1_comp, w2_comp):
+                for marker in comp_root.rglob("candidate-completion.json"):
+                    dest = all_comp / marker.relative_to(comp_root)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(marker, dest)
+            with patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "1"}):
+                wf.check(merged_results, all_comp)
+
+    def test_completion_code_policy_identity_contract(self):
+        from ranked_wave import completion_outcomes
+        from version_fanout import source_candidate_key
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            v = "458.0.0.58.163"
+            declared_key = source_candidate_key(v, "declared")
+            forward_key = source_candidate_key(v, "forward-version-code")
+            pending_declared = [dict(version=v, versionKey=declared_key, codePolicy="declared")]
+            pending_forward = [dict(version=v, versionKey=forward_key, codePolicy="forward-version-code")]
+
+            marker = root / "candidate-completion.json"
+            def run(pending, policy_fields):
+                write(marker, dict(
+                    schemaVersion=1, target="Fixture", version=v,
+                    waveKey=f"fixture-1-01-{pending[0]['versionKey']}",
+                    conclusion="success", **policy_fields,
+                ))
+                return completion_outcomes(root, "Fixture", pending, "fixture-1-01")
+
+            for pending, correct, wrong in [
+                (pending_declared, "declared", "forward-version-code"),
+                (pending_forward, "forward-version-code", "declared"),
+            ]:
+                self.assertEqual(
+                    run(pending, {"sourceCodePolicy": correct}),
+                    {f"fixture-1-01-{pending[0]['versionKey']}": True},
+                )
+                for fields in ({}, {"codePolicy": correct}, {"sourceCodePolicy": wrong},
+                               {"sourceCodePolicy": "invalid"}):
+                    with self.assertRaisesRegex(ValueError, "candidate completion identity mismatch"):
+                        run(pending, fields)
 
 if __name__ == "__main__":
     unittest.main()

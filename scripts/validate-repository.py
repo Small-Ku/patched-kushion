@@ -90,8 +90,8 @@ assert sing_release["certificates"] == [
     "32250A4B5F3A6733DF57A3B9EC16C38D2C7FC5F2F693A9636F8F7B3BE3549641"
 ]
 microg_re = apps["MicroG-RE"]
-assert microg_re["package-name"] == "app.revanced.android.gms"
-assert microg_re["release"]["repository"] == "MorpheApp/MicroG-RE"
+assert microg_re["package-name"] == "app.morphe.android.gms"
+assert microg_re["release"]["repository"] == "MorpheApp/morphe-microg"
 assert microg_re["release"]["asset-patterns"] == ["microg-*.apk"]
 assert microg_re["release"]["asset-exclude-patterns"] == ["*-noicon-*"]
 assert microg_re["release"]["certificates"] == [

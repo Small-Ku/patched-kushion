@@ -129,9 +129,17 @@ def variant_rows(raw: str, version: str, base_url: str) -> list[dict[str, object
     return rows
 
 
-def select_variant(rows: Iterable[dict[str, object]], arch: str) -> dict[str, object] | None:
+def select_variant(
+    rows: Iterable[dict[str, object]],
+    arch: str,
+    version_code: int | None = None,
+    exclude_version_code: int | None = None,
+) -> dict[str, object] | None:
     wanted = ARCH_ALIASES.get(arch, arch)
-    matching = [row for row in rows if wanted in row.get("architectures", [])]
+    matching = [row for row in rows if wanted in row.get("architectures", [])
+                and (version_code is None or row.get("versionCode") == version_code)
+                and (exclude_version_code is None
+                     or row.get("versionCode") != exclude_version_code)]
     if not matching:
         return None
     # Prefer the newest variant code within an exact version, then the smallest
@@ -257,7 +265,9 @@ def cmd_inventory(ns: argparse.Namespace) -> int:
 
 def cmd_select(ns: argparse.Namespace) -> int:
     rows = variant_rows(read_text(ns.html), ns.version, ns.base_url)
-    selected = select_variant(rows, ns.arch)
+    selected = select_variant(
+        rows, ns.arch, ns.version_code, ns.exclude_version_code
+    )
     if selected is None:
         return 1
     json.dump(selected, sys.stdout, separators=(",", ":"))
@@ -300,6 +310,8 @@ def build_parser() -> argparse.ArgumentParser:
     select.add_argument("--html", required=True)
     select.add_argument("--version", required=True)
     select.add_argument("--arch", required=True)
+    select.add_argument("--version-code", type=int)
+    select.add_argument("--exclude-version-code", type=int)
     select.add_argument("--base-url", required=True)
     select.set_defaults(func=cmd_select)
 

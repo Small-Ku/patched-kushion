@@ -4,6 +4,11 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from version_fanout import (
+    FORWARD_CODE_POLICY,
+    normalized_code_policy,
+    positive_version_code,
+)
 
 p = argparse.ArgumentParser(description="Write a metadata-only failed or skipped variant result for publication diagnostics.")
 p.add_argument("--variant-json", required=True)
@@ -38,6 +43,25 @@ skipped = status["status"] == "skipped"
 if skipped and not variant.get("optional"):
     raise SystemExit("required build variant cannot be reported as skipped")
 compatibility = str(variant.get("compatibility") or status.get("compatibility") or "declared")
+source_code_policy = normalized_code_policy(
+    variant.get("sourceCodePolicy") or status.get("sourceCodePolicy")
+)
+stock_version_code = variant.get("stockVersionCode", status.get("stockVersionCode"))
+if stock_version_code not in (None, ""):
+    stock_version_code = positive_version_code(
+        stock_version_code, field="stock versionCode"
+    )
+else:
+    stock_version_code = None
+if source_code_policy == FORWARD_CODE_POLICY and stock_version_code is None:
+    raise SystemExit("forward-version-code failure requires the checked stock versionCode")
+declared_version_code = variant.get("declaredVersionCode", status.get("declaredVersionCode"))
+if declared_version_code not in (None, ""):
+    declared_version_code = positive_version_code(
+        declared_version_code, field="declared versionCode"
+    )
+else:
+    declared_version_code = None
 try:
     traversal_index = int(variant.get("traversalIndex", status.get("traversalIndex", 0)) or 0)
 except (TypeError, ValueError):
@@ -54,6 +78,7 @@ result = {
     "failureClass": failure_class,
     "reason": reason,
     "compatibility": compatibility,
+    "sourceCodePolicy": source_code_policy,
     "traversalIndex": traversal_index,
     "diagnostics": status.get("diagnostics") if isinstance(status.get("diagnostics"), dict) else {},
     "key": result_key,
@@ -64,4 +89,8 @@ result = {
     "mode": mode,
     "version": a.version,
 }
+if stock_version_code is not None:
+    result["stockVersionCode"] = stock_version_code
+if declared_version_code is not None:
+    result["declaredVersionCode"] = declared_version_code
 (a.output_dir / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")

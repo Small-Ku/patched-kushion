@@ -18,6 +18,8 @@ on:
       - 'scripts/version_fanout.py'
       - 'scripts/source_graph.py'
       - 'scripts/build_diagnostics.py'
+      - 'scripts/validate_knit_branding.py'
+      - 'scripts/patch_abi.py'
       - 'scripts/cache_prune.py'
       - 'scripts/cache_handoff.py'
       - 'scripts/pipeline_plan.py'
@@ -31,6 +33,14 @@ on:
         description: Optional configured application name; blank tests all eligible applications
         type: string
         required: false
+      architecture:
+        description: Configured architecture (defaults to arm64-v8a)
+        type: string
+        required: false
+      mode:
+        description: Configured output mode; apk (default), module, or both
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -38,7 +48,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: validate-ranked-real-${{ github.ref }}-${{ inputs.target }}
+  group: validate-ranked-real-${{ github.ref }}-${{ inputs.target }}-${{ inputs.architecture }}-${{ inputs.mode }}
   cancel-in-progress: true
 
 jobs:
@@ -89,11 +99,13 @@ jobs:
           if-no-files-found: error
           retention-days: 2
           compression-level: 0
-      - name: Select Configured ARM64 Test APKs
+      - name: Select Configured Test Variants
         id: plan
         env:
           PACKAGING_PROFILE: release
           TEST_TARGET: ${{ inputs.target }}
+          TEST_ARCH: ${{ inputs.architecture }}
+          TEST_MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         shell: bash
@@ -107,20 +119,28 @@ jobs:
           from pipeline_plan import variant_axes
 
           apps = tomllib.loads(pathlib.Path('config.toml').read_text())['apps']
+          requested_arch = os.environ['TEST_ARCH'].strip() or 'arm64-v8a'
+          requested_mode = os.environ['TEST_MODE'].strip() or 'apk'
+          if requested_mode not in ('apk', 'module', 'both'):
+              raise SystemExit(f'Invalid output mode: {requested_mode!r}')
+          modes_requested = {'apk', 'module'} if requested_mode == 'both' else {requested_mode}
           eligible = {}
           for name, app in apps.items():
               build = app.get('build')
               if not isinstance(build, dict) or not build.get('enabled', True):
                   continue
               arches, modes, _, _ = variant_axes(name, build)
-              if 'arm64-v8a' in arches and 'apk' in modes:
-                  eligible[name] = app['package-name']
+              if requested_arch in arches and modes_requested <= set(modes):
+                  eligible[name] = {
+                      'arch': requested_arch, 'modes': sorted(modes_requested),
+                      'packages': {'apk': app['package-name'], 'module': app['upstream-package']},
+                  }
           requested = os.environ['TEST_TARGET'].strip()
           if requested and requested not in eligible:
-              raise SystemExit(f'Not an enabled ARM64 APK target: {requested!r}')
+              raise SystemExit(f'Not an enabled {requested_arch}/{requested_mode} target: {requested!r}')
           expected = {requested: eligible[requested]} if requested else eligible
           if not expected:
-              raise SystemExit('No configured ARM64 APK test targets')
+              raise SystemExit('No configured test variants for requested architecture and mode')
 
           subprocess.run([
               sys.executable, 'scripts/pipeline_plan.py', '--force',
@@ -135,19 +155,19 @@ jobs:
               if target['target'] not in expected:
                   continue
               arches = [
-                  dict(arch, variants=[variant for variant in arch['variants'] if variant['mode'] == 'apk'])
-                  for arch in target['arches'] if arch['arch'] == 'arm64-v8a'
+                  dict(arch, variants=[variant for variant in arch['variants'] if variant['mode'] in modes_requested])
+                  for arch in target['arches'] if arch['arch'] == requested_arch
               ]
               arches = [arch for arch in arches if arch['variants']]
               if not arches:
                   continue
-              if len(arches) != 1 or len(arches[0]['variants']) != 1:
+              if len(arches) != 1 or {v['mode'] for v in arches[0]['variants']} != modes_requested or len(arches[0]['variants']) != len(modes_requested):
                   raise SystemExit(f'Ambiguous test plan for {target["target"]}')
               targets.append(dict(target, arches=arches))
           if not targets:
-              raise SystemExit(f'No buildable ARM64 APK target: {plan["blocked"]}')
+              raise SystemExit(f'No buildable configured test target: {plan["blocked"]}')
           plan['targets'] = targets
-          plan['expectedTestPackages'] = expected
+          plan['expectedTestVariants'] = expected
           pathlib.Path('real-plan/build-plan.json').write_text(json.dumps(plan, indent=2) + '\n')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('matrix=' + json.dumps({'include': targets}, separators=(',', ':')) + '\n')
@@ -160,7 +180,7 @@ jobs:
           retention-days: 2
 
   real-build:
-    name: Build Test APK (${{ matrix.target }})
+    name: Build Test Variants (${{ matrix.target }})
     needs: real-plan
     strategy:
       fail-fast: false
@@ -197,38 +217,58 @@ jobs:
         with:
           pattern: variant-ranked-*
           path: results
-      - name: Check Packaged APK
+      - name: Check Packaged Artifacts
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, subprocess, sys
+          import json, os, shutil, subprocess, sys, tempfile, zipfile
           from pathlib import Path
           sys.path.insert(0,'scripts')
+          from patch_abi import APP_ABIS, validate
           from publish_release import load_results
 
           plan = json.loads(Path('real-plan/build-plan.json').read_text())
-          expected = plan['expectedTestPackages']
+          expected = plan['expectedTestVariants']
           targets = {target['target']: target for target in plan['targets']}
           rows = load_results(Path('results'))
           ready = {}
-          for row, apk in rows.values():
-              if row.get('status') != 'ready':
-                  continue
-              target = row['target']
-              assert target in targets and target not in ready, f'unexpected or duplicate APK: {target}'
-              variant = targets[target]['arches'][0]['variants'][0]
-              assert row['arch'] == 'arm64-v8a' and row['mode'] == 'apk'
-              assert row.get('variantKey', row['key']) == variant['key'], f'variant mismatch: {target}'
-              assert apk is not None, f'missing APK: {target}'
+          def check_apk(apk, package):
               subprocess.run([os.environ['APKSIGNER'],'verify',str(apk)],check=True)
               subprocess.run([os.environ['ZIPALIGN'],'-c','-P','16','4',str(apk)],check=True)
               info = subprocess.check_output([os.environ['AAPT2'],'dump','badging',str(apk)],text=True)
-              assert f"package: name='{expected[target]}'" in info and "'arm64-v8a'" in info
-              ready[target] = row
-              print('REAL_APK_VALIDATION_PASSED', target, row['version'], apk.stat().st_size)
-          missing = set(expected) - set(ready)
+              assert f"package: name='{package}'" in info
+              return info
+          for row, asset in rows.values():
+              if row.get('status') != 'ready':
+                  continue
+              target, arch, mode = row['target'], row['arch'], row['mode']
+              identity = (target, arch, mode)
+              assert target in targets and identity not in ready, f'unexpected or duplicate artifact: {identity}'
+              contract = expected[target]
+              assert arch == contract['arch'] and mode in contract['modes'], f'variant outside requested axes: {identity}'
+              variant, = (v for a in targets[target]['arches'] if a['arch'] == arch for v in a['variants'] if v['mode'] == mode)
+              assert row.get('variantKey', row['key']) == variant['key'], f'variant mismatch: {identity}'
+              assert asset is not None, f'missing artifact: {identity}'
+              if mode == 'apk':
+                  info = check_apk(asset, contract['packages']['apk'])
+                  if arch != 'universal':
+                      assert f"'{APP_ABIS[arch]}'" in info
+                  validate(asset, mode, arch)
+              elif mode == 'module':
+                  with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(asset) as module:
+                      base = Path(tmp, 'base.apk')
+                      with module.open('base.apk') as src, base.open('wb') as dst:
+                          shutil.copyfileobj(src, dst)
+                      check_apk(base, contract['packages']['module'])
+                      validate(base, mode, arch)
+              ready[identity] = row
+              print('REAL_ARTIFACT_VALIDATION_PASSED', target, arch, mode, row['version'], asset.stat().st_size)
+          required = {(target, c['arch'], mode) for target, c in expected.items() for mode in c['modes']}
+          missing = required - set(ready)
           if missing:
-              blocked = [row for row in plan['blocked'] if row['target'] in missing]
-              raise SystemExit(f'No verified real APK for {sorted(missing)}; planning blockers: {blocked}')
+              blocked = [row for row in plan['blocked'] if row['target'] in {identity[0] for identity in missing}]
+              raise SystemExit(f'No verified real artifact for {sorted(missing)}; planning blockers: {blocked}')
+          for target in expected:
+              assert len({row['version'] for (name, _, _), row in ready.items() if name == target}) == 1, f'inconsistent target candidate versions: {target}'
           PY

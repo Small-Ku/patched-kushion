@@ -47,6 +47,7 @@ def generate():
       target: {expr('inputs.target')}
       target_key: {expr('inputs.target_key')}
       version: {expr('matrix.version')}
+      code_policy: {expr("matrix.codePolicy || 'declared'")}
       arches: {expr('toJSON(matrix.arches)')}
       release_tag: {expr(f'needs.{evaluation}.outputs.release_tag')}
       parent_attempt: {expr('github.run_attempt')}

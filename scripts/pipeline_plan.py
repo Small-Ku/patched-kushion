@@ -16,6 +16,11 @@ from typing import Any
 from kushion_patches import planned_bundle
 from stock_policy import POLICY as STOCK_CACHE_POLICY
 from release_state import migrate_release_state
+from version_fanout import (
+    DECLARED_CODE_POLICY,
+    candidate_input_id,
+    normalized_code_policy,
+)
 
 SCHEMA_VERSION = 1
 
@@ -97,14 +102,20 @@ def sha_json(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def variant_input_id(item: dict[str, Any], version: str) -> str | None:
-    candidates = item.get("candidateInputIds")
-    if isinstance(candidates, dict) and candidates.get(version):
-        return str(candidates[version])
-    base = str(item.get("inputBase", ""))
-    if not base or not item.get("forwardCompatibility", False):
+def variant_input_id(
+    item: dict[str, Any],
+    version: str,
+    code_policy: str = DECLARED_CODE_POLICY,
+    actual_version_code: Any = None,
+) -> str | None:
+    try:
+        return candidate_input_id(
+            item, version, item["arch"],
+            code_policy=code_policy,
+            actual_version_code=actual_version_code,
+        )
+    except (KeyError, SystemExit, ValueError):
         return None
-    return sha_json({"base": base, "version": version, "arch": item["arch"], "mode": item["mode"]})
 
 
 def file_digest(paths: list[Path]) -> str:
@@ -222,7 +233,7 @@ def sort_versions(values: list[str]) -> list[str]:
     return sorted(dict.fromkeys(v.lstrip("v") for v in values if v), key=version_sort_key, reverse=True)
 
 
-def resolve_patch_versions(cli: Path, patches: Path, package_name: str, version_mode: str) -> list[str] | None:
+def resolve_patch_versions(cli: Path, patches: Path, package_name: str, version_mode: str) -> tuple[list[str] | None, dict[str, dict[str, int]]]:
     """Return patch-compatible concrete versions, newest first.
 
     ``None`` means the patch bundle accepts any stock version and source inventory
@@ -232,9 +243,9 @@ def resolve_patch_versions(cli: Path, patches: Path, package_name: str, version_
     an older compatible stock release without changing the patch/builder inputs.
     """
     if version_mode not in {"auto", "latest", "beta"}:
-        return [version_mode.lstrip("v")]
+        return [version_mode.lstrip("v")], {}
     if version_mode in {"latest", "beta"}:
-        return None
+        return None, {}
     proc = subprocess.run([
         "java", "-jar", str(cli), "list-versions", "--patches", str(patches),
         "--filter-package-names", package_name,
@@ -246,8 +257,8 @@ def resolve_patch_versions(cli: Path, patches: Path, package_name: str, version_
         die(f"could not parse patch versions for {package_name}")
     body = tail[1].strip()
     if body == "Any":
-        return None
-    rows: list[tuple[str, int]] = []
+        return None, {}
+    rows: list[tuple[str, int, dict[str, int]]] = []
     for line in body.splitlines():
         # Recent Morphe Desktop releases include version-code metadata between
         # the version and patch count, for example:
@@ -256,13 +267,29 @@ def resolve_patch_versions(cli: Path, patches: Path, package_name: str, version_
         #
         # Keep the parser tolerant of that metadata while retaining support for
         # the older ``VERSION (N patches)`` output.
-        m = re.match(r"\s*(\S+)(?:\s+.*?)?\s+\((\d+)\s+patch(?:es)?\)\s*$", line)
+        m = re.match(r"\s*(\S+)(?:\s+\[versionCodes:\s*([^]]+)\])?\s+\((\d+)\s+patch(?:es)?\)\s*$", line)
         if m:
-            rows.append((m.group(1), int(m.group(2))))
+            arches = {"ARM64_V8A": "arm64-v8a", "ARMEABI_V7A": "arm-v7a", "X86_64": "x86_64", "X86": "x86"}
+            codes: dict[str, int] = {}
+            for abi, raw in re.findall(r"([A-Z0-9_]+)=(\d+)", m.group(2) or ""):
+                if abi in arches:
+                    code = int(raw)
+                    if not code or (arches[abi] in codes and codes[arches[abi]] != code):
+                        die(f"ambiguous declared version code for {package_name} {m.group(1)} {abi}")
+                    codes[arches[abi]] = code
+            rows.append((m.group(1).lstrip("v"), int(m.group(3)), codes))
     if not rows:
         die(f"no compatible patch version found for {package_name}")
-    maximum = max(count for _, count in rows)
-    return sort_versions([version for version, count in rows if count == maximum])
+    maximum = max(count for _, count, _ in rows)
+    selected = [(version, codes) for version, count, codes in rows if count == maximum]
+    declared: dict[str, dict[str, int]] = {}
+    for version, codes in selected:
+        for arch, code in codes.items():
+            target = declared.setdefault(version, {})
+            if arch in target and target[arch] != code:
+                die(f"ambiguous declared version code for {package_name} {version} {arch}")
+            target[arch] = code
+    return sort_versions([version for version, _ in selected]), declared
 
 
 def archive_inventory(url: str, package_name: str) -> dict[str, set[str]]:
@@ -364,7 +391,7 @@ def resolve_target_versions(
     cli_asset: dict[str, Any],
     patches_asset: dict[str, Any],
     temp_dir: Path,
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], dict[str, dict[str, int]]]:
     """Resolve the version boundary and configured architectures.
 
     Patch-pinned/auto builds stop at patch compatibility and leave every stock
@@ -383,7 +410,7 @@ def resolve_target_versions(
         download_release_asset(patches_asset, patches_path)
 
     version_mode = str(target_cfg.get("version", "auto"))
-    compatible = resolve_patch_versions(cli_path, patches_path, package_name, version_mode)
+    compatible, declared_codes = resolve_patch_versions(cli_path, patches_path, package_name, version_mode)
     # Patch-pinned/auto builds deliberately perform no stock-provider discovery
     # here. Source owns all provider metadata and payload network access, so the
     # planner only establishes the patch-compatible version boundary. The legacy
@@ -424,7 +451,7 @@ def resolve_target_versions(
     if not candidates:
         die(f"{target}: no concrete version candidates could be resolved")
     candidates = candidates[:8]
-    return candidates, list(configured_arches)
+    return candidates, list(configured_arches), {v: declared_codes[v] for v in candidates if v in declared_codes}
 
 
 def release_checkpoint(repository: str, tag: str, generation: str) -> dict[str, Any] | None:
@@ -655,7 +682,7 @@ def main() -> None:
 
             configured_arches, modes, optional_arches, arch_policy = variant_axes(target, target_cfg)
             identity = app_cfg
-            version_candidates, arches = resolve_target_versions(
+            version_candidates, arches, declared_codes = resolve_target_versions(
                 target, target_cfg, configured_arches, cli, patches, plan_temp_root
             )
         except SystemExit as exc:
@@ -682,6 +709,8 @@ def main() -> None:
         })
 
         source_policy = source_policy_hash(target_cfg, config, str(target_cfg.get("pkg-name", "")))
+        if declared_codes:
+            source_policy = sha_json({"sourcePolicyHash": source_policy, "declaredVersionCodes": declared_codes})
         relevant = {
             "target": target,
             "config": target_cfg,
@@ -732,6 +761,7 @@ def main() -> None:
                     "mode": mode,
                     "version": selected_version,
                     "versionCandidates": version_candidates,
+                    "declaredVersionCodes": {v: codes[arch] for v, codes in declared_codes.items() if arch in codes},
                     "candidateInputIds": candidate_input_ids,
                     "inputBase": mode_input_base,
                     "inputId": input_id,
@@ -779,7 +809,11 @@ def main() -> None:
         asset_id = previous.get("assetId") if isinstance(previous, dict) else None
         previous_version = str(previous.get("version", "")) if isinstance(previous, dict) else ""
         previous_input = str(previous.get("inputId", "")) if isinstance(previous, dict) else ""
-        expected_previous_input = variant_input_id(item, previous_version) if previous_version else None
+        previous_policy = normalized_code_policy(previous.get("sourceCodePolicy")) if isinstance(previous, dict) else DECLARED_CODE_POLICY
+        expected_previous_input = variant_input_id(
+            item, previous_version, previous_policy,
+            previous.get("stockVersionCode") if isinstance(previous, dict) else None,
+        ) if previous_version else None
         previous_valid = (
             isinstance(previous, dict)
             and expected_previous_input
@@ -797,7 +831,7 @@ def main() -> None:
         # rebuilding them.
         if args.force or not satisfied or item.get("forwardCompatibility", False):
             row = {k: item[k] for k in (
-                "key", "target", "arch", "mode", "version", "versionCandidates",
+                "key", "target", "arch", "mode", "version", "versionCandidates", "declaredVersionCodes",
                 "candidateInputIds", "inputBase", "inputId", "packagingProfile", "forwardCompatibility",
                 "optional", "sourcePriority", "sourcePolicyHash", "stockPolicyHash", "patchProfileHash", "patchAssetHash", "kushionPatches"
             )}
@@ -809,6 +843,8 @@ def main() -> None:
                         if not isinstance(entry, dict) or str(ledger_input) != str(entry.get("inputId", "")):
                             continue
                         if entry.get("target") != item["target"] or entry.get("arch") != item["arch"] or entry.get("mode") != item["mode"]:
+                            continue
+                        if normalized_code_policy(entry.get("sourceCodePolicy")) != DECLARED_CODE_POLICY:
                             continue
                         ledger_asset_id = entry.get("assetId")
                         if not isinstance(ledger_asset_id, int) or confirmed_assets.get(ledger_asset_id) != entry.get("assetName"):
@@ -864,6 +900,7 @@ def main() -> None:
             "mode": item["mode"],
             "inputId": item["inputId"],
             "candidateInputIds": item["candidateInputIds"],
+            "declaredVersionCodes": item["declaredVersionCodes"],
             "inputBase": item["inputBase"],
             "packagingProfile": item["packagingProfile"],
             "reuseByInputId": item.get("reuseByInputId", {}),

@@ -59,8 +59,11 @@ apply_kushion_patches input output KnitPhotos de.kwoo.shion.photos cli "$tmp/kus
 [ "$(cat "$tmp/options")" = '--exclusive -e "Knit launcher branding" -e "KnitPhotos account-scoped backup folders"' ]
 [ "$(cat "$tmp/required")" = 'KnitPhotos account-scoped backup folders' ]
 apply_kushion_patches input output KnitMusic de.kwoo.shion.music cli "$tmp/kushion-patches.mpp"
-[ "$(cat "$tmp/options")" = '--exclusive -e "Knit launcher branding"' ]
-[ -z "$(cat "$tmp/required")" ]
+[ "$(cat "$tmp/options")" = '--exclusive -e "Knit Google distribution identity" -e "Knit launcher branding"' ]
+[ "$(cat "$tmp/required")" = 'Knit Google distribution identity' ]
+apply_kushion_patches input output KnitTube de.kwoo.shion.youtube cli "$tmp/kushion-patches.mpp"
+[ "$(cat "$tmp/options")" = '--exclusive -e "Knit Google distribution identity" -e "Knit launcher branding"' ]
+[ "$(cat "$tmp/required")" = 'Knit Google distribution identity' ]
 for target in KnitTube KnitMusic Knitstagram Knittenger; do
     apply_kushion_patches input output "$target" unused cli "$tmp/kushion-patches.mpp" module
     [ "$(cat "$tmp/options")" = '--exclusive -e "Knit launcher branding"' ]
@@ -76,6 +79,7 @@ sys.path.insert(0, 'scripts')
 import kushion_patches as kushion
 from pipeline_plan import patch_profile_hash, sha_json
 from validate_photos_identity import parse_xmltree, validate
+from validate_knit_branding import xmltree, find_app, validate_microg8_identity
 config = tomllib.loads(Path('config.toml').read_text())['apps']
 for target, (package, name) in kushion.KNIT_TARGETS.items():
     build = config[target]['build']
@@ -162,6 +166,34 @@ for bad in ('', correct.replace('E: intent-filter', 'E: unrelated'), correct.rep
     try: validate(parse_xmltree(bad))
     except ValueError: pass
     else: raise AssertionError('missing/incorrect contract accepted')
+music = """E: manifest (line=1)
+  A: package="de.kwoo.shion.music"
+  E: queries (line=2)
+    E: package (line=3)
+      A: android:name="app.morphe.android.gms"
+  E: application (line=4)
+    E: meta-data (line=5)
+      A: android:name="app.morphe.android.gms.SPOOFED_PACKAGE_NAME"
+      A: android:value="com.google.android.apps.youtube.music"
+    E: meta-data (line=6)
+      A: android:name="app.morphe.android.gms.SPOOFED_PACKAGE_SIGNATURE"
+      A: android:value="afb0fed5eeaebdd86f56a97742f4b6b33ef59875"
+    E: provider (line=7)
+      A: android:authorities="de.kwoo.shion.music.fileprovider"
+"""
+def verify_music(text):
+    root = xmltree(text)
+    validate_microg8_identity(root, find_app(root), "de.kwoo.shion.music", "com.google.android.apps.youtube.music")
+verify_music(music)
+for wrong in (
+    music.replace('android:name="app.morphe.android.gms"', 'android:name="app.revanced.android.gms"'),
+    music.replace('android:value="com.google.android.apps.youtube.music"', 'android:value="de.kwoo.shion.music"'),
+    music.replace('afb0fed5eeaebdd86f56a97742f4b6b33ef59875', 'wrong'),
+    music.replace('android:authorities="de.kwoo.shion.music.fileprovider"', 'android:authorities="app.morphe.de.kwoo.shion.music.fileprovider"'),
+):
+    try: verify_music(wrong)
+    except SystemExit: pass
+    else: raise AssertionError("invalid MicroG8 identity accepted")
 pipeline = Path('.github/workflows/pipeline.yml').read_text()
 action = Path('.github/actions/build-kushion-patches/action.yml').read_text()
 for caller in ('pipeline', 'validate', 'validate-ranked-real'):

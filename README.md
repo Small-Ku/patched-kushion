@@ -50,7 +50,7 @@ patched-kushion does not patch, rename, or re-sign these APKs.
 
 | App | Upstream | Repository behavior |
 |---|---|---|
-| MicroG RE | [MorpheApp/MicroG-RE](https://github.com/MorpheApp/MicroG-RE) | Stable releases; pinned upstream APK signature |
+| MicroG RE | [MorpheApp/morphe-microg](https://github.com/MorpheApp/morphe-microg) | Stable releases; pinned upstream APK signature |
 | sing-box for Android | [SagerNet/sing-box](https://github.com/SagerNet/sing-box) | Stable and prerelease versions; ABI-specific and universal APKs; pinned upstream APK signature |
 
 External release rules and certificate pins live with each app in [`config.toml`](config.toml).
@@ -156,9 +156,9 @@ Patch projects and mirrored apps keep their own licenses and trademarks.
 
 Production builds use Morphe Desktop and Morphe-compatible `.mpp` patch bundles.
 No build or update path uses a ReVanced repository or ReVanced release API.
-`app.revanced.android.gms` is a MicroG RE Android package name, not a repository dependency.
+Morphe MicroG 8 uses `app.morphe.android.gms`; version 7 used `app.revanced.android.gms`. These are Android package names, not repository dependencies.
 
-KnitTube and KnitMusic use `MorpheApp/morphe-patches`.
+KnitTube and KnitMusic use `MorpheApp/morphe-patches`. Their non-root APKs keep the existing Knit install identities and use Morphe MicroG 8 for ordinary Google services. Morphe’s separate optional token services are not available to those custom install identities; the upstream stream fallback remains available.
 Their derivative artifacts include the required Morphe notice.
 The repository also keeps this text in [`NOTICE`](NOTICE).
 These builds are not official Morphe releases.

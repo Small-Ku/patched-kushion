@@ -30,6 +30,8 @@ class KnitLauncherPatchTest {
     @Test fun knownPackagesSelectTheExpectedKnitBrand() {
         assertEquals(KnitBrand("KnitTube", "tube"), knitBrandFor("com.google.android.youtube"))
         assertEquals(KnitBrand("KnitMusic", "music"), knitBrandFor("de.kwoo.shion.music"))
+        assertEquals(KnitBrand("KnitMusic", "music"), knitBrandFor("app.morphe.de.kwoo.shion.music"))
+        assertEquals(KnitBrand("KnitTube", "tube"), knitBrandFor("app.morphe.de.kwoo.shion.youtube"))
         assertEquals(KnitBrand("KnitPhotos", "photos"), knitBrandFor("de.kwoo.shion.photos"))
         assertEquals(KnitBrand("Knitstagram", "instagram"), knitBrandFor("com.instagram.android"))
         assertEquals(KnitBrand("Knittenger", "messenger"), knitBrandFor("de.kwoo.shion.messenger"))
