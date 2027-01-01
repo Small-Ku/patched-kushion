@@ -73,6 +73,10 @@ jq -e '
 armv7=$(python3 scripts/apkfab_inventory.py select --html "$tmp/versions.html" \
   --version 435.0.0.37.76 --arch arm-v7a --base-url https://apkfab.com/instagram/com.instagram.android)
 jq -e '.versionCode == 384209396 and .architectures == ["armeabi-v7a"]' >/dev/null <<<"$armv7"
+python3 scripts/apkfab_inventory.py select --html "$tmp/versions.html" --version 435.0.0.37.76 --arch arm64-v8a --version-code 384109456 --base-url https://apkfab.com/instagram/com.instagram.android >/dev/null
+if python3 scripts/apkfab_inventory.py select --html "$tmp/versions.html" --version 435.0.0.37.76 --arch arm64-v8a --version-code 384209396 --base-url https://apkfab.com/instagram/com.instagram.android; then
+  echo 'APKFab selector accepted another ABI/code' >&2; exit 1
+fi
 
 mapfile -t resolved < <(python3 scripts/apkfab_inventory.py resolve-all --html "$tmp/download.html" \
   --page-url 'https://apkfab.com/instagram/com.instagram.android/download?sha1=2b99ac1be79e586d93832213c24598c30f5f7801')

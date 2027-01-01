@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from publish_release import sha256
-from version_fanout import variant_for_version, version_key
+from version_fanout import (
+    DECLARED_CODE_POLICY,
+    FORWARD_CODE_POLICY,
+    normalized_code_policy,
+    resolve_stock_candidate_identity,
+    source_candidate_key,
+    variant_for_version,
+)
 
 SAFE_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
 SAFE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,255}")
@@ -45,11 +52,31 @@ def validate_graph(graph: dict, target: dict) -> None:
     require(graph.get("declaredVersions") == target["versions"], "graph/plan version mismatch")
     require(set(graph.get("abiVersionRanking", {})) == {a["arch"] for a in target["arches"]}, "graph/plan ABI mismatch")
     require(target.get("forwardCompatibility") is True or not graph.get("forwardProbeVersions"), "forward candidates not permitted")
+    for arch, rows in graph.get("abiVersionRanking", {}).items():
+        require(isinstance(rows, list), f"{arch}: invalid candidate ranking")
+        seen = set()
+        for row in rows:
+            require(isinstance(row, dict) and isinstance(row.get("version"), str), f"{arch}: invalid ranked candidate")
+            try:
+                policy = normalized_code_policy(row.get("codePolicy"))
+            except ValueError as exc:
+                raise ValueError(f"{arch}: invalid ranked code policy") from exc
+            identity = (row["version"], policy)
+            require(identity not in seen, f"{arch}: duplicate ranked candidate {identity}")
+            seen.add(identity)
+            if policy == FORWARD_CODE_POLICY:
+                require(target.get("forwardCompatibility") is True, "forward code candidate not permitted")
+                require(row.get("compatibility") == "forward-probe", "forward code candidate must be explicit")
 
 
-def candidate_branches(graph: dict, target: dict, version: str, keys: list[str]) -> list[dict]:
+def candidate_branches(
+    graph: dict, target: dict, version: str, keys: list[str],
+    code_policy: str = DECLARED_CODE_POLICY,
+    stock_identities: dict[str, dict[str, Any]] | None = None,
+) -> list[dict]:
     require(bool(SAFE_VERSION.fullmatch(version)), "invalid candidate version")
     require(isinstance(keys, list) and bool(keys) and all(isinstance(k, str) and SAFE_KEY.fullmatch(k) for k in keys) and len(keys) == len(set(keys)), "invalid candidate keys")
+    policy = normalized_code_policy(code_policy)
     selected = set(keys)
     branches = []
     for branch in target["arches"]:
@@ -57,13 +84,30 @@ def candidate_branches(graph: dict, target: dict, version: str, keys: list[str])
         variants = [v for v in branch["variants"] if v["key"] in selected]
         if not variants:
             continue
-        matches = [r for r in graph["abiVersionRanking"][arch] if r["version"] == version]
+        matches = [
+            r for r in graph["abiVersionRanking"][arch]
+            if r["version"] == version and normalized_code_policy(r.get("codePolicy")) == policy
+        ]
         require(len(matches) == 1, "version outside ABI ranking")
+        identity = (stock_identities or {}).get(arch)
+        actual = None
+        if identity is not None:
+            require(isinstance(identity, dict), f"{arch}: invalid checked stock identity")
+            expected = resolve_stock_candidate_identity(
+                target["arches"], version, arch, policy,
+                identity.get("actualVersionCode"),
+            )
+            require(identity == expected, f"{arch}: checked stock identity mismatch")
+            actual = expected["actualVersionCode"]
         # Keep final publication optionality; do not make acquisition of other
         # ABI branches depend on this branch being available at this version.
         filtered = []
         for variant in variants:
-            expanded = variant_for_version(variant, version, matches[0]["compatibility"], version_key(version), arch)
+            expanded = variant_for_version(
+                variant, version, matches[0]["compatibility"],
+                source_candidate_key(version, policy), arch,
+                code_policy=policy, actual_version_code=actual,
+            )
             selected.remove(variant["key"])
             filtered.append({**variant, "reuseByInputId": {k: v for k, v in variant.get("reuseByInputId", {}).items() if k != expanded["inputId"]}})
         branches.append({**branch, "sourcePriority": "desired" if branch.get("sourcePriority") == "required" else branch.get("sourcePriority", "desired"), "variants": filtered})
@@ -71,12 +115,34 @@ def candidate_branches(graph: dict, target: dict, version: str, keys: list[str])
     return branches
 
 
-def exact_graph(graph: dict, version: str) -> dict:
+def exact_graph(
+    graph: dict, version: str,
+    code_policy: str = DECLARED_CODE_POLICY,
+) -> dict:
     require(graph.get("executionPolicy") == "ranked" and bool(SAFE_VERSION.fullmatch(version)), "invalid ranked graph projection")
+    policy = normalized_code_policy(code_policy)
     rows = [row for row in graph["versions"] if row["version"] == version]
     require(len(rows) == 1, "candidate missing from graph")
+    matches_any = False
+    for arch, ranking in graph.get("abiVersionRanking", {}).items():
+        matches = [
+            row for row in ranking
+            if row.get("version") == version
+            and normalized_code_policy(row.get("codePolicy")) == policy
+        ]
+        require(len(matches) <= 1, f"{arch}: duplicate candidate policy in ABI ranking")
+        matches_any |= bool(matches)
+    # A forward code candidate is meaningful only for the ABI(s) with an
+    # explicit alternate contract. candidate_branches filters selected ABIs.
+    require(matches_any, "candidate policy missing from ABI ranking")
     out = {k: v for k, v in graph.items() if k not in {"executionPolicy", "abiVersionRanking"}}
-    out["versions"] = rows
+    projected = {
+        **rows[0],
+        "codePolicy": policy,
+        "compatibility": "forward-probe" if policy == FORWARD_CODE_POLICY else rows[0]["compatibility"],
+    }
+    out["candidateCodePolicy"] = policy
+    out["versions"] = [projected]
     out["versionTraversal"] = [version]
     out["candidateVersions"] = [version]
     out["forwardProbeVersions"] = [v for v in graph.get("forwardProbeVersions", []) if v == version]
@@ -87,8 +153,49 @@ def exact_graph(graph: dict, version: str) -> dict:
     return out
 
 
-def expected_variants(candidate: dict, target: str) -> dict[str, dict]:
-    return {v["resultKey"]: {"key": v["resultKey"], "variantKey": v["key"], "inputId": v["inputId"], "target": target, "arch": b["arch"], "mode": v["mode"], "version": candidate["version"]} for b in candidate["arches"] for v in b["variants"]}
+def expected_variants(
+    candidate: dict, target: str,
+    stock_codes: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict]:
+    policy = normalized_code_policy(candidate.get("codePolicy"))
+    candidate_arches = {branch["arch"] for branch in candidate["arches"]}
+    identities: dict[str, dict[str, Any]] = {}
+    for arch, raw in (stock_codes or {}).items():
+        require(arch in candidate_arches, f"{arch}: checked stock identity outside candidate")
+        require(isinstance(raw, dict), f"{arch}: invalid checked stock identity")
+        expected = resolve_stock_candidate_identity(
+            candidate["arches"], candidate["version"], arch, policy,
+            raw.get("actualVersionCode"),
+        )
+        require(raw == expected, f"{arch}: checked stock identity mismatch")
+        identities[arch] = expected
+    result: dict[str, dict] = {}
+    for branch in candidate["arches"]:
+        arch = branch["arch"]
+        identity = identities.get(arch)
+        actual = identity.get("actualVersionCode") if identity else None
+        for variant in branch["variants"]:
+            expanded = variant_for_version(
+                variant, candidate["version"], candidate["compatibility"],
+                candidate["versionKey"], arch,
+                code_policy=policy, actual_version_code=actual,
+            )
+            row = {
+                "key": expanded["resultKey"],
+                "variantKey": expanded["key"],
+                "inputId": expanded["inputId"],
+                "target": target,
+                "arch": arch,
+                "mode": expanded["mode"],
+                "version": candidate["version"],
+                "sourceCodePolicy": policy,
+            }
+            if expanded.get("declaredVersionCode") is not None:
+                row["declaredVersionCode"] = expanded["declaredVersionCode"]
+            if actual is not None:
+                row["stockVersionCode"] = actual
+            result[expanded["resultKey"]] = row
+    return result
 
 
 def source_rejection(graph: dict, version: str, arch: str, status: dict) -> bool:
@@ -142,10 +249,11 @@ def project_main() -> None:
     p.add_argument("--graph", type=Path, required=True)
     p.add_argument("--graph-digest", required=True)
     p.add_argument("--version", required=True)
+    p.add_argument("--code-policy", default=DECLARED_CODE_POLICY)
     p.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
     require(sha256(a.graph) == a.graph_digest.upper(), "ranked graph digest mismatch")
-    write(a.output, exact_graph(read(a.graph), a.version))
+    write(a.output, exact_graph(read(a.graph), a.version, a.code_policy))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+from version_fanout import (
+    DECLARED_CODE_POLICY,
+    FORWARD_CODE_POLICY,
+    positive_version_code,
+)
+
 SOURCE_RANK = {
     "direct": 600,
     "googleplay": 550,
@@ -74,9 +80,39 @@ def provider_sort_key(provider: dict[str, Any]) -> tuple[int, str]:
     return (-SOURCE_RANK.get(source, 0), source)
 
 
+def forward_code_versions(
+    declared: list[str],
+    arches: list[dict[str, Any]],
+    enabled: bool,
+    *,
+    arch: str | None = None,
+) -> set[str]:
+    if not enabled:
+        return set()
+    allowed = {norm_version(version) for version in declared}
+    versions: set[str] = set()
+    for branch in arches:
+        if arch is not None and str(branch.get("arch", "")) != arch:
+            continue
+        for variant in branch.get("variants", []):
+            if not isinstance(variant, dict) or variant.get("forwardCompatibility") is not True:
+                continue
+            codes = variant.get("declaredVersionCodes")
+            if not isinstance(codes, dict):
+                continue
+            for version, code in codes.items():
+                normalized = norm_version(str(version))
+                if normalized not in allowed:
+                    continue
+                positive_version_code(code, field="declared versionCode")
+                versions.add(normalized)
+    return versions
+
+
 def rank_abi_versions(
     newer: list[str], declared: list[str], providers: list[dict[str, Any]],
     arches: list[dict[str, Any]],
+    *, include_forward_code: bool = False,
 ) -> dict[str, list[dict[str, str]]]:
     """Rank all eligible versions, independent of the execution frontier.
 
@@ -90,6 +126,9 @@ def rank_abi_versions(
     result: dict[str, list[dict[str, str]]] = {}
     for row in arches:
         arch = row["arch"]
+        alternate_code = forward_code_versions(
+            declared, arches, include_forward_code, arch=arch
+        )
         normal, deferred = [], []
         for version in versions:
             advertised = [p for p in providers if p.get("status") == "ready" and provider_supports(p, version)]
@@ -99,8 +138,23 @@ def rank_abi_versions(
                 version in p.get("abiCoverageCompleteVersions", []) for p in advertised
             )
             evidence = "positive" if positive else "deferred" if negative else "unknown"
-            candidate = {"version": version, "compatibility": "forward-probe" if version in forward else "declared", "evidence": evidence}
-            (deferred if negative else normal).append(candidate)
+            policies = [DECLARED_CODE_POLICY]
+            if version in alternate_code:
+                policies.append(FORWARD_CODE_POLICY)
+            for policy in policies:
+                compatibility = (
+                    "forward-probe"
+                    if version in forward or policy == FORWARD_CODE_POLICY
+                    else "declared"
+                )
+                candidate = {
+                    "version": version,
+                    "compatibility": compatibility,
+                    "evidence": evidence,
+                }
+                if policy != DECLARED_CODE_POLICY:
+                    candidate["codePolicy"] = policy
+                (deferred if negative else normal).append(candidate)
         result[arch] = normal + deferred
     return result
 
@@ -261,7 +315,10 @@ def main() -> int:
     }
     if ns.ranked:
         graph["executionPolicy"] = "ranked"
-        graph["abiVersionRanking"] = rank_abi_versions(forward_versions, allowed, providers, arches)
+        graph["abiVersionRanking"] = rank_abi_versions(
+            forward_versions, allowed, providers, arches,
+            include_forward_code=ns.include_forward,
+        )
     Path(ns.output).write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n")
     # Keep stdout machine-friendly for shell callers/tests.
     print(json.dumps({"versions": [r["version"] for r in traversal]}))

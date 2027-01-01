@@ -12,9 +12,10 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import pipeline_plan as planner
 from kushion_patches import requires_bundle
+from version_fanout import source_candidate_key, variant_for_version
 
 
-def plan(root, text, profile="dev"):
+def plan(root, text, profile="dev", declared=None):
     config = root / 'fixture.toml'
     config.write_text(text, encoding='utf-8')
     output = root / 'plan.json'
@@ -24,7 +25,7 @@ def plan(root, text, profile="dev"):
     ]}
     with patch.multiple(planner,
         release_for=lambda *_: release,
-        resolve_target_versions=lambda target, cfg, arches, *_: (['2.0'], arches),
+        resolve_target_versions=lambda target, cfg, arches, *_: (['2.0'], arches, (declared or {}) if target == 'Knitstagram' else {}),
         release_tag_for_generation=lambda *_: '42',
         gh_json_optional=lambda *_: None,
         planned_bundle=lambda target, mode, *_: {'sha256': 'fixture-mpp'} if requires_bundle(target, mode) else None,
@@ -43,6 +44,36 @@ def changed_targets(before, after, field='inputId'):
 
 
 def main():
+    # Actual Piko CLI 3.13.0 output format. Same name and ABI are not
+    # enough: the declared 386421780 excludes the provider's 386421837.
+    from types import SimpleNamespace
+    cli_output = """Most common compatible versions:
+    458.0.0.58.163 [versionCodes: ARM64_V8A=386421780] (73 patches)
+    456.0.0.47.66 (72 patches)
+    """
+    with patch.object(planner.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout=cli_output, stderr='')):
+        versions, codes = planner.resolve_patch_versions(Path('cli'), Path('patches'), 'com.instagram.android', 'auto')
+    assert versions == ["458.0.0.58.163"]
+    assert codes == {"458.0.0.58.163": {"arm64-v8a": 386421780}}
+    version = versions[0]
+    arch = "arm64-v8a"
+    variant = {"key": "Knitstagram--arm64-v8a--apk", "mode": "apk",
+               "candidateInputIds": {version: "exact-input"}, "forwardCompatibility": True,
+               "declaredVersionCodes": {version: codes[version][arch]}}
+    exact = variant_for_version(variant, version, "declared", source_candidate_key(version), arch)
+    alternate_key = source_candidate_key(version, "forward-version-code")
+    alternate = variant_for_version(variant, version, "forward-probe", alternate_key, arch,
+                                    code_policy="forward-version-code")
+    assert exact["resultKey"] != alternate["resultKey"] and exact["inputId"] != alternate["inputId"]
+    assert alternate["compatibility"] == "forward-probe" and alternate["reuse"] is None
+    for invalid in ({**variant, "forwardCompatibility": False}, {**variant, "declaredVersionCodes": {}}):
+        try:
+            variant_for_version(invalid, version, "forward-probe", alternate_key, arch,
+                                code_policy="forward-version-code")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("alternate code accepted without declaration or opt-in")
     config = Path('config.toml').read_text(encoding='utf-8')
     with TemporaryDirectory() as temp:
         root = Path(temp)
@@ -56,6 +87,11 @@ def main():
         assert photos != config
         assert changed_targets(baseline, plan(root, photos)) == {'KnitPhotos'}
         assert changed_targets(baseline, plan(root, photos), 'patchProfileHash') == {'KnitPhotos'}
+        declared = {"2.0": {"arm64-v8a": 386421780}}
+        governed = plan(root, config, declared=declared)
+        assert changed_targets(baseline, governed, 'sourcePolicyHash') == {'Knitstagram'}
+        assert any(v.get('declaredVersionCodes') == {"2.0": 386421780}
+                   for b in governed['branches'] for v in b['variants'])
         release = plan(root, config, 'release')
         assert changed_targets(baseline, release) == all_targets
         assert changed_targets(baseline, release, 'patchProfileHash') == set()

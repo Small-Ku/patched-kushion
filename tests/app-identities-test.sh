@@ -52,7 +52,8 @@ fi
 # Exercise the same shell lookup and package-option path used by build.sh.
 # shellcheck disable=SC1091
 source utils.sh
-TOML=bin/toml/tq-x86_64
+BIN_DIR=bin
+set_prebuilts
 toml_prep config.toml
 load_app_catalog config.toml
 validate_build_apps

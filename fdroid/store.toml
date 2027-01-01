@@ -81,18 +81,18 @@ Knittenger is an independently distributed, modified version of Messenger, not a
 categories = ["Internet"]
 knit = "messenger"
 
-["app.revanced.android.gms"]
+["app.morphe.android.gms"]
 summary = "Google services compatibility for modified apps"
 description = """
 MicroG RE provides Google services compatibility for supported modified Android applications, including account sign-in.
 
 Credits:
 - microG Project Team — Original microG framework (https://microg.org/).
-- MicroG RE and Morphe contributors — Upstream Android application and artwork (https://github.com/MorpheApp/MicroG-RE).
+- MicroG RE and Morphe contributors — Upstream Android application and artwork (https://github.com/MorpheApp/morphe-microg).
 
 patched-kushion mirrors the original upstream APK without modification."""
 categories = ["System"]
-icon-url = "https://raw.githubusercontent.com/MorpheApp/MicroG-RE/4d8c63b204d828d28ab3125687c5c22c21c064c2/play-services-core/src/main/res/mipmap-xxxhdpi/ic_launcher.webp"
+icon-url = "https://raw.githubusercontent.com/MorpheApp/morphe-microg/4d8c63b204d828d28ab3125687c5c22c21c064c2/play-services-core/src/main/res/mipmap-xxxhdpi/ic_launcher.webp"
 icon-sha256 = "c1e64132d7556093751750f83198b3495a4bad3d98f465a7972bfcf57ffedaf7"
 
 ["io.nekohasekai.sfa"]

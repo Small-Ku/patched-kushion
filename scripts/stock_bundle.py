@@ -1170,6 +1170,11 @@ def main() -> int:
     verify.add_argument("--apk", type=Path, required=True)
     verify.add_argument("--manifest", type=Path, required=True)
     verify.add_argument("--aapt2", required=True)
+    verify_code = sub.add_parser("verify-version-code")
+    verify_code.add_argument("--apk", type=Path, required=True)
+    verify_code.add_argument("--aapt2", required=True)
+    verify_code.add_argument("--package", required=True)
+    verify_code.add_argument("--version-code", required=True, type=int)
     estimate_size = sub.add_parser("estimate-size")
     estimate_size.add_argument("--arch", choices=["universal", *BUILD_TO_ANDROID_ABI], required=True)
     estimate_size.add_argument("--bundle", type=Path)
@@ -1199,6 +1204,12 @@ def main() -> int:
             payload["mergedSha256"] = _sha256(args.apk)
             payload["mergedBytes"] = args.apk.stat().st_size
             args.manifest.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        elif args.command == "verify-version-code":
+            nodes = manifest_tree(run_aapt2(args.aapt2, args.apk, "xmltree", "--file", "AndroidManifest.xml"))
+            package, code, _ = _manifest_identity(nodes[0][1])
+            if package != args.package or code != args.version_code:
+                raise BundleError(f"declared stock versionCode mismatch: expected {args.package} {args.version_code}, got {package} {code}")
+            payload = {"packageName": package, "versionCode": code}
         elif args.command == "estimate-size":
             payload = estimate_standalone_size(
                 args.arch,

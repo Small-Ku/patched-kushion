@@ -44,7 +44,7 @@ class StoreTest(unittest.TestCase):
         self.assertLessEqual({
             "de.kwoo.shion.youtube", "de.kwoo.shion.music", "de.kwoo.shion.photos",
             "de.kwoo.shion.instagram", "de.kwoo.shion.messenger",
-            "app.revanced.android.gms", "io.nekohasekai.sfa",
+            "app.morphe.android.gms", "io.nekohasekai.sfa",
         }, set(self.catalog))
         for entry in self.catalog.values():
             self.assertLessEqual(len(entry["summary"]), 80)

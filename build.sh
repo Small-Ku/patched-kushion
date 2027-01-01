@@ -332,7 +332,7 @@ if [ -z "$(find "${BUILD_DIR}" -maxdepth 1 -type f ! -name skip.json -print -qui
 	abort "All builds failed."
 fi
 
-log "\nInstall [Microg](https://github.com/MorpheApp/MicroG-RE/) for non-root YouTube and YT Music APKs"
+log "\nInstall [Microg](https://github.com/MorpheApp/morphe-microg/) for non-root YouTube and YT Music APKs"
 log "Use [zygisk-detach](https://github.com/j-hc/zygisk-detach) to detach YouTube and YT Music modules from Play Store"
 log "$(cat "$TEMP_DIR"/*/changelog.md)"
 

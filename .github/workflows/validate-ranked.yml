@@ -83,11 +83,69 @@ jobs:
       validation: true
       plan_artifact: validation-plan
 
-  fixture-gate:
-    name: Check Scheduling Results
-    needs: fixture
+  source:
+    name: Intentionally Prune Source
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     steps:
+      - run: exit 1
+
+  collect:
+    name: Collect Cached Architecture
+    needs: source
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    outputs:
+      has_arches: ${{ steps.matrix.outputs.has_arches }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      empty: ${{ steps.matrix.outputs.empty }}
+    steps:
+      - id: matrix
+        run: |
+          echo 'has_arches=1' >> "$GITHUB_OUTPUT"
+          echo 'matrix=["arm64-v8a"]' >> "$GITHUB_OUTPUT"
+          echo 'empty=0' >> "$GITHUB_OUTPUT"
+
+  arch:
+    name: Test Cached Architecture Fan-out
+    needs: collect
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_arches == '1' }}
+    strategy:
+      matrix:
+        arch: ${{ fromJSON(needs.collect.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          ARCH: ${{ matrix.arch }}
+        run: test "$ARCH" = arm64-v8a
+
+  empty-arch:
+    name: Skip Empty Architecture Fan-out
+    needs: collect
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.empty == '1' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1
+
+  fixture-gate:
+    name: Check Scheduling Results
+    needs: [fixture, source, collect, arch, empty-arch]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check Cached Architecture Scheduling
+        env:
+          FIXTURE: ${{ needs.fixture.result }}
+          SOURCE: ${{ needs.source.result }}
+          COLLECT: ${{ needs.collect.result }}
+          ARCH: ${{ needs.arch.result }}
+          EMPTY: ${{ needs.empty-arch.result }}
+        run: |
+          test "$FIXTURE" = success
+          test "$SOURCE" = skipped
+          test "$COLLECT" = success
+          test "$ARCH" = success
+          test "$EMPTY" = skipped
       - uses: actions/checkout@v6
         with:
           persist-credentials: false

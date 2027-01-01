@@ -132,10 +132,10 @@ certificates = ["32250A4B5F3A6733DF57A3B9EC16C38D2C7FC5F2F693A9636F8F7B3BE354964
 
 [apps.MicroG-RE]
 display-name = "MicroG RE"
-package-name = "app.revanced.android.gms"
+package-name = "app.morphe.android.gms"
 
 [apps.MicroG-RE.release]
-repository = "MorpheApp/MicroG-RE"
+repository = "MorpheApp/morphe-microg"
 asset-patterns = ["microg-*.apk"]
 # Recent releases publish icon and no-icon APKs for the same package/version/
 # ABI. Keep one canonical F-Droid artifact instead of treating the variants as

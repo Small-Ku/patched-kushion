@@ -209,6 +209,9 @@ apply_kushion_patches() {
 			;;
 		*) return 1 ;;
 		esac
+	elif isoneof "$target" KnitTube KnitMusic && [ "$mode" = apk ]; then
+		required_patch='Knit Google distribution identity'
+		options='--exclusive -e "Knit Google distribution identity" -e "Knit launcher branding"'
 	elif ! isoneof "$mode" apk module; then
 		return 1
 	fi
@@ -947,7 +950,7 @@ get_patch_last_supported_ver() {
 			abort "No patches found for '$pkg_name' in patches '$patches_jar'"
 		fi
 	fi
-	grep -F "($pcount patch" <<<"$op" | sed 's/ (.* patch.*//' | get_highest_ver || return 1
+	grep -F "($pcount patch" <<<"$op" | sed 's/ (.* patch.*//; s/ \[versionCodes:.*\]$//' | get_highest_ver || return 1
 }
 
 patches_list_versions() {
@@ -1316,11 +1319,46 @@ source_candidate_score() {
 	echo $((desired * 100000000000000000 + optional * 10000000000000000 + coverage * 1000000000000000 + strategy_rank * 100000000000000 + size_rank * 1000 + artifact_rank * 10 + provider_rank))
 }
 
+# The patch bundle may declare an exact versionCode for a version and ABI.
+# A declared candidate must satisfy the full contract; an alternate code is
+# not a declared candidate just because its versionName matches.
+source_code_policy() {
+	python3 "$CWD/scripts/version_fanout.py" code-policy \
+		--value "${BUILD_SOURCE_CODE_POLICY:-declared}"
+}
+
+declared_source_version_code() {
+	local version=$1 arch=$2 arches_json=$3
+	python3 "$CWD/scripts/version_fanout.py" declared-code \
+		--arches-json "$arches_json" \
+		--version "$version" \
+		--arch "$arch"
+}
+
+stock_candidate_identity() {
+	local version=$1 arch=$2 policy=$3 actual=$4 arches_json=$5
+	python3 "$CWD/scripts/version_fanout.py" stock-identity \
+		--arches-json "$arches_json" \
+		--version "$version" \
+		--arch "$arch" \
+		--code-policy "$policy" \
+		--actual-version-code "$actual"
+}
+
+verify_declared_stock_code() {
+	local apk=$1 pkg_name=$2 expected=$3 aapt2
+	[ -n "$expected" ] || return 0
+	aapt2=$(resolve_aapt2) || return 1
+	python3 "$CWD/scripts/stock_bundle.py" verify-version-code \
+		--apk "$apk" --aapt2 "$aapt2" --package "$pkg_name" --version-code "$expected" >/dev/null
+}
+
 prepare_shared_stock_source() {
 	local pkg_name=$1 version=$2 dpi=$3 arches_json=$4 graph=${5:-}
 	local out=${BUILD_SOURCE_OUTPUT_DIR:-} payload source_name candidate_out candidate_score best_score=-1 best_dir=""
-	local source_order=()
+	local source_order=() code_policy
 	[ -n "$out" ] || { epr "BUILD_SOURCE_OUTPUT_DIR is required for source-only builds"; return 1; }
+	code_policy=$(source_code_policy) || return 1
 	rm -rf "$out"
 	mkdir -p "$out"
 
@@ -1328,6 +1366,13 @@ prepare_shared_stock_source() {
 		mapfile -t source_order < <(source_graph_sources "$graph" "$version" broad)
 	else
 		source_order=("${SHARED_DL_SRCS[@]}")
+	fi
+	# Exact ABI-specific codes are checked on the selected branch before
+	# acquisition can be accepted. The broad path does not retain that axis.
+	if [ "$code_policy" = forward-version-code ] || \
+		jq -e --arg version "${version#v}" 'any(.[] | select(type == "object"); any(.variants[]?; .declaredVersionCodes[$version] != null))' <<<"$arches_json" >/dev/null; then
+		pr "Declared versionCode requires exact branch acquisition"
+		source_order=()
 	fi
 	for source_name in "${source_order[@]}"; do
 		[ -n "${args[${source_name}_dlurl]-}" ] || continue
@@ -1507,13 +1552,27 @@ prepare_branch_stock_sources() {
 	local pkg_name=$1 version=$2 dpi=$3 arches_json=$4 graph=${5:-} preserve=${6:-false} out=${BUILD_SOURCE_OUTPUT_DIR:-}
 	local arch optional source_priority source_name stock branch_dir sig_op format source_names=() available_arches=()
 	local required_missing=false found=false reason trust provenance_family provenance_domain
+	local code_policy declared_code SOURCE_EXPECTED_VERSION_CODE="" SOURCE_EXCLUDED_VERSION_CODE=""
 	local branch_source_order=() candidate_root candidate_dir candidate_score best_score best_dir best_source selection_error rejection_category
 	[ -n "$out" ] || { epr "BUILD_SOURCE_OUTPUT_DIR is required for source-only builds"; return 1; }
+	code_policy=$(source_code_policy) || return 1
 	if [ "$preserve" != true ]; then rm -rf "$out"; fi
 	mkdir -p "$out/branches"
 
 	while IFS=$'\t' read -r arch optional source_priority; do
 		[ -n "$arch" ] || continue
+		declared_code=$(declared_source_version_code "$version" "$arch" "$arches_json") || return 1
+		if [ "$code_policy" = forward-version-code ]; then
+			if [ -z "$declared_code" ]; then
+				epr "Forward code acquisition for '$arch' requires a declared versionCode"
+				return 1
+			fi
+			SOURCE_EXPECTED_VERSION_CODE=""
+			SOURCE_EXCLUDED_VERSION_CODE=$declared_code
+		else
+			SOURCE_EXPECTED_VERSION_CODE=$declared_code
+			SOURCE_EXCLUDED_VERSION_CODE=""
+		fi
 		branch_dir="$out/branches/$arch"
 		mkdir -p "$branch_dir"
 		if [ "$preserve" = true ] && [ -f "$branch_dir/branch.json" ] && jq -e '.available == true' "$branch_dir/branch.json" >/dev/null 2>&1; then
@@ -1591,6 +1650,11 @@ prepare_branch_stock_sources() {
 					continue
 				fi
 				while IFS= read -r -d '' split_apk; do
+					if [ "$code_policy" = declared ] && ! verify_declared_stock_code "$split_apk" "$pkg_name" "$SOURCE_EXPECTED_VERSION_CODE"; then
+						record_source_payload_rejection "$source_name" "$version" "$arch" "${stock}.bundle" version-mismatch "Expected declared versionCode $SOURCE_EXPECTED_VERSION_CODE"
+						rm -rf "$candidate_dir"
+						continue 2
+					fi
 					if ! sig_op=$(check_sig "$split_apk" "$pkg_name" "$source_name" 2>&1); then
 						epr "Fallback source signature mismatch '$split_apk': $sig_op"
 						rm -rf "$candidate_dir"
@@ -1601,6 +1665,11 @@ prepare_branch_stock_sources() {
 			else
 				if ! validate_optional_auto_abi "$stock" "$arch" false; then
 					npr "DAG node '${source_name}' standalone APK cannot derive a distinct '$arch' artifact"
+					rm -rf "$candidate_dir"
+					continue
+				fi
+				if [ "$code_policy" = declared ] && ! verify_declared_stock_code "$stock" "$pkg_name" "$SOURCE_EXPECTED_VERSION_CODE"; then
+					record_source_payload_rejection "$source_name" "$version" "$arch" "$stock" version-mismatch "Expected declared versionCode $SOURCE_EXPECTED_VERSION_CODE"
 					rm -rf "$candidate_dir"
 					continue
 				fi
@@ -1684,11 +1753,15 @@ source_verification_summary() {
 verify_prepared_source_acquisition() {
 	local pkg_name=$1 version=$2 dpi=$3 out=${BUILD_SOURCE_OUTPUT_DIR:-}
 	local strategy arch source_name branch_dir stock security rc summary
+	local requested_arches code actual_code stock_identity code_policy stock_codes='{}'
+	local SOURCE_EXPECTED_VERSION_CODE="" SOURCE_EXCLUDED_VERSION_CODE=""
+	code_policy=$(source_code_policy) || return 1
 	[ -n "$out" ] && [ -f "$out/source.json" ] || return 1
 	jq -e '.status == "ready" and ((.availableBuildArches // []) | length > 0)' "$out/source.json" >/dev/null 2>&1 || return 1
 	strategy=$(jq -r '.strategy // "partition"' "$out/source.json")
 
 	if [ "$strategy" = branches ]; then
+		requested_arches=$(jq -c '.requestedArches' "$out/source.json") || return 1
 		while IFS= read -r arch; do
 			[ -n "$arch" ] || continue
 			branch_dir="$out/branches/$arch"
@@ -1708,6 +1781,17 @@ verify_prepared_source_acquisition() {
 				return 1
 			fi
 			verify_stock_security "$stock" "$pkg_name" "$version" "$source_name" "$security" || return 1
+			code=$(declared_source_version_code "$version" "$arch" "$requested_arches") || return 1
+			SOURCE_EXPECTED_VERSION_CODE=""
+			SOURCE_EXCLUDED_VERSION_CODE=""
+			if [ -n "$code" ] || [ "$code_policy" = forward-version-code ]; then
+				# Use the independently verified normalized stock manifest, then the same
+				# canonical identity validator used by the source graph and publisher.
+				actual_code=$(jq -er '.versionCode | tonumber' "$security") || return 1
+				stock_identity=$(stock_candidate_identity "$version" "$arch" "$code_policy" "$actual_code" "$requested_arches") || return 1
+				SOURCE_EXPECTED_VERSION_CODE=$actual_code
+				stock_codes=$(jq -c --arg arch "$arch" --argjson identity "$stock_identity" '.[$arch]=$identity' <<<"$stock_codes") || return 1
+			fi
 			local branch_format
 			branch_format=$(jq -r '.format // "APK"' "$branch_dir/branch.json")
 			rc=0
@@ -1719,10 +1803,13 @@ verify_prepared_source_acquisition() {
 			jq --argjson verification "$summary" '.verification=$verification' "$branch_dir/branch.json" >"$branch_dir/branch.json.tmp" &&
 				mv -f "$branch_dir/branch.json.tmp" "$branch_dir/branch.json"
 		done < <(jq -r '.availableBuildArches[]?' "$out/source.json")
-		jq '.verification={status:"complete",scope:"per-branch"}' "$out/source.json" >"$out/source.json.tmp" &&
+		jq --argjson stockCodes "$stock_codes" --arg codePolicy "$code_policy" '.sourceCodePolicy=$codePolicy | .verification={status:"complete",scope:"per-branch"} |
+			if ($stockCodes | length) > 0 then .stockVersionCodes=$stockCodes else . end' "$out/source.json" >"$out/source.json.tmp" &&
 			mv -f "$out/source.json.tmp" "$out/source.json"
 		return 0
 	fi
+
+	[ "$code_policy" = declared ] || { epr "Forward code source requires verified branch receipts"; return 1; }
 
 	# One representative install set is enough for a partitioned source because
 	# every raw split in the shared container has already passed the upstream
@@ -3070,10 +3157,12 @@ apkfab_download_payload() {
 
 dl_apkfab() {
 	local locator=${1%/} version=${2#v} output=$3 arch=$4 _dpi=$5
-	local selected sha1 page_url direct_url
+	local selected sha1 page_url direct_url code_args=()
+	[ -z "${SOURCE_EXPECTED_VERSION_CODE:-}" ] || code_args+=(--version-code "$SOURCE_EXPECTED_VERSION_CODE")
+	[ -z "${SOURCE_EXCLUDED_VERSION_CODE:-}" ] || code_args+=(--exclude-version-code "$SOURCE_EXCLUDED_VERSION_CODE")
 	[ -n "${__APKFAB_RESP__:-}" ] || get_apkfab_resp "$locator" || return 1
 	selected=$(python3 "$CWD/scripts/apkfab_inventory.py" select \
-		--html - --version "$version" --arch "$arch" --base-url "${__APKFAB_LOCATOR__:-$locator}" \
+		--html - --version "$version" --arch "$arch" --base-url "${__APKFAB_LOCATOR__:-$locator}" "${code_args[@]}" \
 		<<<"$__APKFAB_RESP__") || {
 		npr "APKFab exact-version node has no '$arch' variant for '$version'"
 		return 1
@@ -3234,14 +3323,12 @@ get_apkpure_vers() {
 	grep -Eo '[0-9]+([.][0-9A-Za-z_-]+)+' <<<"$output" | awk '!seen[$0]++'
 }
 
-apkpure_api_download() {
-	local version=$1 output=$2 arch=$3 selected url format
-	[ -n "${__APKPURE_RESP__:-}" ] || return 1
-	selected=$(python3 "$CWD/scripts/apkpure_inventory.py" select --json - --version "$version" --arch "$arch" <<<"$__APKPURE_RESP__") || return 1
+apkpure_selected_download() {
+	local selected=$1 version=$2 output=$3 arch=$4 inventory=$5 url format
 	url=$(jq -r '.url // empty' <<<"$selected")
 	format=$(jq -r '.format // empty | ascii_downcase' <<<"$selected")
 	[ -n "$url" ] || return 1
-	pr "Downloading APKPure history API variant: version='${version#v}', arch='$arch', format='${format:-unknown}'"
+	pr "Downloading APKPure $inventory variant: version='${version#v}', arch='$arch', format='${format:-unknown}'"
 	case "$format" in
 		xapk|apks|apkm)
 			download_split_container "$url" "$output" "$arch" || return 1
@@ -3254,11 +3341,32 @@ apkpure_api_download() {
 			fi
 			;;
 		*)
-			npr "APKPure history API returned unsupported payload format '$format'"
+			npr "APKPure $inventory returned unsupported payload format '$format'"
 			return 1
 			;;
 	esac
 	jq -c --arg source apkpure '. + {schemaVersion:1,source:$source}' <<<"$selected" >"${output}.source.json"
+}
+
+apkpure_api_download() {
+	local version=$1 output=$2 arch=$3 selected code_args=()
+	[ -z "${SOURCE_EXPECTED_VERSION_CODE:-}" ] || code_args+=(--version-code "$SOURCE_EXPECTED_VERSION_CODE")
+	[ -z "${SOURCE_EXCLUDED_VERSION_CODE:-}" ] || code_args+=(--exclude-version-code "$SOURCE_EXCLUDED_VERSION_CODE")
+	[ -n "${__APKPURE_RESP__:-}" ] || return 1
+	selected=$(python3 "$CWD/scripts/apkpure_inventory.py" select --json - --version "$version" --arch "$arch" "${code_args[@]}" <<<"$__APKPURE_RESP__") || return 1
+	apkpure_selected_download "$selected" "$version" "$output" "$arch" "history API"
+}
+
+apkpure_web_download() {
+	local pkg=$1 version=$2 output=$3 arch=$4 page selected code_args=()
+	[ -z "${SOURCE_EXPECTED_VERSION_CODE:-}" ] || code_args+=(--version-code "$SOURCE_EXPECTED_VERSION_CODE")
+	[ -z "${SOURCE_EXCLUDED_VERSION_CODE:-}" ] || code_args+=(--exclude-version-code "$SOURCE_EXCLUDED_VERSION_CODE")
+	# The history API is capped by variant count rather than version count.
+	# Query the provider's exact-version public page for older catalog entries.
+	[[ "$pkg" =~ ^[A-Za-z0-9_.]+$ && "$version" =~ ^[A-Za-z0-9_.-]+$ ]] || return 1
+	page=$(req "https://apkpure.net/p/$pkg/download/${version#v}" -) || return 1
+	selected=$(python3 "$CWD/scripts/apkpure_inventory.py" select-web --html - --package "$pkg" --version "$version" --arch "$arch" "${code_args[@]}" <<<"$page") || return 1
+	apkpure_selected_download "$selected" "$version" "$output" "$arch" "exact-version page"
 }
 
 dl_apkpure() {
@@ -3271,7 +3379,16 @@ dl_apkpure() {
 		return 0
 	fi
 	rm -f "$output" "${output}.bundle" "${output}.bundle-selection.json" "${output}.source.json"
-	npr "APKPure history API had no usable '$arch' payload for '${version#v}'; falling back to pinned apkeep"
+	npr "APKPure history API had no usable '$arch' payload for '${version#v}'; checking the exact-version page"
+	if apkpure_web_download "$pkg" "$version" "$output" "$arch"; then
+		return 0
+	fi
+	rm -f "$output" "${output}.bundle" "${output}.bundle-selection.json" "${output}.source.json"
+	if [ -n "${SOURCE_EXPECTED_VERSION_CODE:-}" ] || [ -n "${SOURCE_EXCLUDED_VERSION_CODE:-}" ]; then
+		npr "APKPure has no matching versionCode candidate for '$arch' '${version#v}'"
+		return 1
+	fi
+	npr "APKPure exact-version page had no usable '$arch' payload for '${version#v}'; falling back to pinned apkeep"
 	if [ "$arch" = universal ]; then
 		arch_option='arm64-v8a;armeabi-v7a;x86_64;x86'
 	else
@@ -3960,8 +4077,8 @@ verify_stock_security() {
 		"$output" >"${output}.tmp" && mv -f "${output}.tmp" "$output"
 }
 
-# Patcher consumes the verified Stock metadata before excluding native
-# entries while rebuilding the APK. Never rewrite or duplicate Stock.
+# Patcher consumes intact, verified Stock. Only the intermediate module
+# base is stripped after patching; package finalization aligns and signs it.
 validate_patched_abi() {
 	python3 "$CWD/scripts/patch_abi.py" validate --apk "$1" --mode "$2" --arch "$3" "${@:4}"
 }
@@ -3971,6 +4088,7 @@ patch_primary_apk() {
 	local keep_abis
 	keep_abis=$(python3 "$CWD/scripts/patch_abi.py" keep-set --apk "$stock" --mode "$mode" --arch "$arch") || { rm -f "$output"; return 1; }
 	if ! patch_apk "$stock" "$output" "$patch_args" "$cli" "$patches" "" "$keep_abis" ||
+		{ [ "$mode" = module ] && ! python3 "$CWD/scripts/patch_abi.py" strip-module --apk "$output" --mode "$mode" --arch "$arch"; } ||
 		! validate_patched_abi "$output" "$mode" "$arch" --stock "$stock"; then
 		rm -f "$output"
 		return 1

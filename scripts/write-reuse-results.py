@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
+from version_fanout import normalized_code_policy
 
 
 def load(path: Path) -> Any:
@@ -56,6 +57,9 @@ def main() -> None:
             "arch": str(row.get("arch", "")),
             "mode": variant["mode"],
             "version": version,
+            "sourceCodePolicy": normalized_code_policy(
+                variant.get("sourceCodePolicy")
+            ),
             "status": "reused",
             "reused": True,
             "sourceAssetId": asset_id,
@@ -63,6 +67,10 @@ def main() -> None:
             "sha256": str(reuse.get("sha256", "")).upper(),
             "sourceReleaseTag": str(reuse.get("releaseTag", "")),
         }
+        for field in ("stockVersionCode", "declaredVersionCode"):
+            value = variant.get(field)
+            if value not in (None, ""):
+                result[field] = int(value)
         (output / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 

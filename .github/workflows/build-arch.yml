@@ -917,8 +917,17 @@ jobs:
 
       - name: Save Build Result
         if: steps.variant.outputs.reuse != 'true' && steps.patch_status.outputs.ready == 'true'
+        env:
+          VARIANT_JSON: ${{ toJSON(matrix.variant) }}
         run: |
-          scripts/write-build-result.py \
+          set -euo pipefail
+          policy=$(jq -r '.sourceCodePolicy // "declared"' <<<"$VARIANT_JSON")
+          stock_code=$(jq -r '.stockVersionCode // empty' <<<"$VARIANT_JSON")
+          declared_code=$(jq -r '.declaredVersionCode // empty' <<<"$VARIANT_JSON")
+          code_args=(--source-code-policy "$policy")
+          [ -z "$stock_code" ] || code_args+=(--stock-version-code "$stock_code")
+          [ -z "$declared_code" ] || code_args+=(--declared-version-code "$declared_code")
+          scripts/write-build-result.py "${code_args[@]}" \
             --key '${{ matrix.variant.resultKey }}' \
             --variant-key '${{ matrix.variant.key }}' \
             --input-id '${{ steps.variant.outputs.input_id }}' \

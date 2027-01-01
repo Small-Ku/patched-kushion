@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from version_fanout import variant_for_version
+from version_fanout import DECLARED_CODE_POLICY, normalized_code_policy, variant_for_version
 
 from stock_cache import SOURCE_PREFIX, STOCK_PREFIX
 
@@ -63,6 +63,8 @@ def github_caches(repository: str, ref: str, token: str, api_url: str, key_prefi
 
 def pending_stock_keys(candidate: dict[str, Any], arches: list[Any], stock_impl_hash: str) -> list[dict[str, str]]:
     version = str(candidate["version"])
+    if normalized_code_policy(candidate.get("codePolicy")) != DECLARED_CODE_POLICY:
+        return []
     compatibility = str(candidate.get("compatibility", "declared"))
     version_key = str(candidate["versionKey"])
     traversal = int(candidate.get("traversalIndex", 0))
@@ -113,7 +115,14 @@ def prune(
         hits = [row for row in keys if row["cacheKey"] in active]
         all_stock_cached = bool(keys) and len(hits) == len(keys)
         source_key = f"{SOURCE_PREFIX}{target_key}-{candidate.get('sourceCacheKey', '')}-{source_impl_hash}"
-        source_cached = len(keys) == 1 and source_impl_hash != "" and source_key in active
+        policy = normalized_code_policy(candidate.get("codePolicy"))
+        source_cached = (
+            policy == DECLARED_CODE_POLICY
+            and candidate.get("sourceCacheable") is True
+            and len(keys) == 1
+            and source_impl_hash != ""
+            and source_key in active
+        )
         strategy = "stock-cache" if all_stock_cached else ("source-cache" if source_cached else "")
         report.append({
             "version": candidate.get("version"),
@@ -136,6 +145,7 @@ def prune(
             "target": "",
             "version": candidate["version"],
             "versionKey": version_key,
+            "codePolicy": policy,
             "compatibility": candidate.get("compatibility", "declared"),
             "traversalIndex": candidate.get("traversalIndex", 0),
             "sourceKey": f"{target_key}--{version_key}",

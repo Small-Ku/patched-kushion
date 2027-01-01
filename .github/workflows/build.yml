@@ -9,6 +9,9 @@ on:
       version:
         required: true
         type: string
+      code_policy:
+        type: string
+        default: declared
       target_key:
         required: true
         type: string
@@ -79,7 +82,8 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           GRAPH_DIGEST: ${{ inputs.graph_digest }}
-        run: python3 scripts/ranked_controller.py project --graph parent-ranking/source-graph.json --graph-digest "$GRAPH_DIGEST" --version "$VERSION" --output source-discovery/source-graph.json
+          CODE_POLICY: ${{ inputs.code_policy }}
+        run: python3 scripts/ranked_controller.py project --graph parent-ranking/source-graph.json --graph-digest "$GRAPH_DIGEST" --version "$VERSION" --code-policy "$CODE_POLICY" --output source-discovery/source-graph.json
 
       - name: Expand Version Nodes
         id: candidates
@@ -134,19 +138,19 @@ jobs:
           fetch-depth: 1
 
       - name: Time Source Cache Restore
-        if: matrix.candidate.allReusable != true
+        if: matrix.candidate.allReusable != true && matrix.candidate.sourceCacheable != false && matrix.candidate.sourceCacheKey != ''
         run: python3 scripts/cache_metrics.py start --clock .source-restore.clock
 
       - name: Restore Acquired Source Cache
         id: source_cache
-        if: matrix.candidate.allReusable != true
+        if: matrix.candidate.allReusable != true && matrix.candidate.sourceCacheable != false && matrix.candidate.sourceCacheKey != ''
         uses: actions/cache/restore@v6
         with:
           path: source-result
           key: patched-kushion-source-v3-${{ inputs.target_key }}-${{ matrix.candidate.sourceCacheKey }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}
 
       - name: Record Source Cache Restore
-        if: matrix.candidate.allReusable != true
+        if: matrix.candidate.allReusable != true && matrix.candidate.sourceCacheable != false && matrix.candidate.sourceCacheKey != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/cache_metrics.py record --clock .source-restore.clock --root source-result --report source-cache-metrics.json --stage source --operation restore --hit '${{ steps.source_cache.outputs.cache-hit }}' --key 'patched-kushion-source-v3-${{ inputs.target_key }}-${{ matrix.candidate.sourceCacheKey }}-${{ hashFiles('build.sh', 'utils.sh', 'scripts/source_graph.py', 'scripts/source_plan.py', 'scripts/googleplay.py', 'scripts/apkfab_inventory.py', 'scripts/apkpure_inventory.py', 'scripts/aptoide_inventory.py', 'scripts/stock_bundle.py', 'scripts/stock_fingerprint.py', 'scripts/stock_cache.py', 'scripts/cache_handoff.py') }}'
@@ -184,6 +188,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           BUILD_TARGET: ${{ inputs.target }}
           BUILD_VERSION: ${{ matrix.candidate.version }}
+          BUILD_SOURCE_CODE_POLICY: ${{ matrix.candidate.codePolicy }}
           BUILD_SOURCE_ONLY: "true"
           BUILD_MODE: apk
           BUILD_SOURCE_OUTPUT_DIR: source-result
@@ -206,6 +211,7 @@ jobs:
           CANDIDATE_VERSION: ${{ matrix.candidate.version }}
           CANDIDATE_KEY: ${{ matrix.candidate.versionKey }}
           CANDIDATE_COMPATIBILITY: ${{ matrix.candidate.compatibility }}
+          CANDIDATE_CODE_POLICY: ${{ matrix.candidate.codePolicy }}
           CANDIDATE_TRAVERSAL_INDEX: ${{ matrix.candidate.traversalIndex }}
         run: |
           set -euo pipefail
@@ -217,13 +223,22 @@ jobs:
             outcome=reused
           elif [ "$SOURCE_CACHE_HIT" = true ]; then
             scripts/cache_handoff.py source --root source-result --version "$CANDIDATE_VERSION"
+            jq -e --arg policy "$CANDIDATE_CODE_POLICY" '(.sourceCodePolicy // "declared") == $policy' source-result/source.json >/dev/null
             python3 scripts/stock_cache.py source --root source-result --source-key '${{ matrix.candidate.sourceCacheKey }}'
             ready=true
             outcome=cache-hit
             strategy=$(jq -r '.strategy // "partition"' source-result/source.json)
           elif [ "${ACQUISITION_EXIT_CODE:-1}" = 0 ] && [ -s source-result/source.json ] && \
-             jq -e '.status == "ready" and (.coverage.missingRequired | length == 0) and ((.availableBuildArches // []) | length > 0)' source-result/source.json >/dev/null; then
-            python3 scripts/stock_cache.py seal-source --root source-result --source-key '${{ matrix.candidate.sourceCacheKey }}'
+             jq -e --arg policy "$CANDIDATE_CODE_POLICY" '.status == "ready" and (.sourceCodePolicy // "declared") == $policy and (.coverage.missingRequired | length == 0) and ((.availableBuildArches // []) | length > 0)' source-result/source.json >/dev/null; then
+            source_cache_key='${{ matrix.candidate.sourceCacheKey }}'
+            if [ -z "$source_cache_key" ]; then
+              source_cache_key=$(scripts/version_fanout.py source-cache-key \
+                --source-json source-result/source.json --version "$CANDIDATE_VERSION" \
+                --code-policy "$CANDIDATE_CODE_POLICY" \
+                --arches-json '${{ inputs.arches }}' \
+                --source-policy-hash '${{ matrix.candidate.sourcePolicyHash }}')
+            fi
+            python3 scripts/stock_cache.py seal-source --root source-result --source-key "$source_cache_key"
             ready=true
             outcome=success
             strategy=$(jq -r '.strategy // "partition"' source-result/source.json)
@@ -250,6 +265,7 @@ jobs:
             --arg version "$CANDIDATE_VERSION" \
             --arg versionKey "$CANDIDATE_KEY" \
             --arg compatibility "$CANDIDATE_COMPATIBILITY" \
+            --arg codePolicy "$CANDIDATE_CODE_POLICY" \
             --arg sourceKey "$source_key" \
             --arg strategy "$strategy" \
             --arg outcome "$outcome" \
@@ -259,14 +275,14 @@ jobs:
             --argjson traversalIndex "${CANDIDATE_TRAVERSAL_INDEX:-0}" \
             --argjson diagnostics "$diagnostics" \
             --argjson ready "$ready" \
-            '{schemaVersion:1,target:$target,version:$version,versionKey:$versionKey,compatibility:$compatibility,traversalIndex:$traversalIndex,sourceKey:$sourceKey,strategy:$strategy,ready:$ready,acquisitionOutcome:$outcome,exitCode:$exitCode,category:$category,reason:$reason,diagnostics:$diagnostics}' \
+            '{schemaVersion:1,target:$target,version:$version,versionKey:$versionKey,compatibility:$compatibility,codePolicy:$codePolicy,traversalIndex:$traversalIndex,sourceKey:$sourceKey,strategy:$strategy,ready:$ready,acquisitionOutcome:$outcome,exitCode:$exitCode,category:$category,reason:$reason,diagnostics:$diagnostics}' \
             > source-result/source-status.json
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           echo "strategy=$strategy" >> "$GITHUB_OUTPUT"
           # Missing ABI branches must be rediscovered, not sealed into a reusable
           # whole-source cache hit. Successful Stock caches remain independent.
           cacheable=false
-          if [ "$ready" = true ] && [ -s source-result/source.json ] && jq -e '((.coverage.missingRequired // []) + (.coverage.missingDesired // []) + (.coverage.missingOptional // [])) | length == 0' source-result/source.json >/dev/null; then
+          if [ "$CANDIDATE_CODE_POLICY" = declared ] && [ "$ready" = true ] && [ -s source-result/source.json ] && jq -e '((.coverage.missingRequired // []) + (.coverage.missingDesired // []) + (.coverage.missingOptional // [])) | length == 0' source-result/source.json >/dev/null; then
             cacheable=true
           fi
           echo "cacheable=$cacheable" >> "$GITHUB_OUTPUT"
@@ -503,7 +519,9 @@ jobs:
   arch:
     name: ${{ inputs.target }} / ${{ matrix.entry.version }} / ${{ matrix.entry.branch.arch }}
     needs: collect
-    if: needs.collect.outputs.has_arches == '1'
+    # Source may be intentionally skipped when the planner supplies cache statuses.
+    # Override the implicit success() check on the dependency chain.
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.has_arches == '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -548,6 +566,7 @@ jobs:
         env:
           TARGET: ${{ inputs.target }}
           VERSION: ${{ inputs.version }}
+          CODE_POLICY: ${{ inputs.code_policy }}
           ARCHES: ${{ inputs.arches }}
         run: python3 scripts/ranked_wave_fixture.py candidate --input validation-input --output validation-output
       - name: Verify Expected Fixture Outcome
@@ -586,11 +605,13 @@ jobs:
           TARGET: ${{ inputs.target }}
           VERSION: ${{ inputs.version }}
           WAVE_KEY: ${{ inputs.wave_key }}
+          CODE_POLICY: ${{ inputs.code_policy }}
           VALIDATION: ${{ inputs.validation }}
           DISCOVER: ${{ needs.discover.result }}
           SOURCE: ${{ needs.source.result }}
           COLLECT: ${{ needs.collect.result }}
           ARCH: ${{ needs.arch.result }}
+          HAS_ARCHES: ${{ needs.collect.outputs.has_arches }}
           FIXTURE: ${{ needs.validate-handoff.result }}
           FIXTURE_OUTCOME: ${{ needs.validate-handoff.outputs.candidate_outcome }}
         shell: bash
@@ -601,11 +622,12 @@ jobs:
             if [ "$FIXTURE" = success ] && [ "$FIXTURE_OUTCOME" = success ]; then conclusion=success; fi
           elif [ "$DISCOVER" = success ] && [ "$COLLECT" = success ] &&
                [[ "$SOURCE" = success || "$SOURCE" = skipped ]] &&
-               [[ "$ARCH" = success || "$ARCH" = skipped ]]; then
+               { [[ "$HAS_ARCHES" = 1 && "$ARCH" = success ]] ||
+                 [[ "$HAS_ARCHES" = 0 && "$ARCH" = skipped ]]; }; then
             conclusion=success
           fi
-          jq -n --arg target "$TARGET" --arg version "$VERSION" --arg waveKey "$WAVE_KEY" --arg conclusion "$conclusion" \
-            '{schemaVersion:1,target:$target,version:$version,waveKey:$waveKey,conclusion:$conclusion}' > candidate-completion.json
+          jq -n --arg target "$TARGET" --arg version "$VERSION" --arg waveKey "$WAVE_KEY" --arg sourceCodePolicy "$CODE_POLICY" --arg conclusion "$conclusion" \
+            '{schemaVersion:1,target:$target,version:$version,waveKey:$waveKey,sourceCodePolicy:$sourceCodePolicy,conclusion:$conclusion}' > candidate-completion.json
       - uses: actions/upload-artifact@v7
         with:
           name: wave-completion-${{ inputs.wave_key }}

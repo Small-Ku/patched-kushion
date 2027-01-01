@@ -125,4 +125,40 @@ select_bundle_splits() { mkdir -p "$3"; write_test_apk "$3/base.apk" arm64-v8a; 
 prepare_branch_stock_sources com.example.app 1.2.3 '' '[{"arch":"arm64-v8a","optional":false}]'
 jq -e '.available == true and .sourceName == "uptodown" and .format == "BUNDLE"' "$tmp/out/branches/arm64-v8a/branch.json" >/dev/null
 
+# Acquisition receipt must bind the normalized stock's actual manifest code,
+# not repeat a provider claim. Stage fixture uses the security fingerprint
+# contract (versionCode is a string as emitted by stock_fingerprint.py).
+rm -rf "$tmp/out"; mkdir -p "$tmp/out/branches/arm64-v8a"
+write_test_apk "$tmp/out/branches/arm64-v8a/stock.apk" arm64-v8a
+printf '%s\n' '{"available":true,"arch":"arm64-v8a","sourceName":"apkpure","format":"APK"}' >"$tmp/out/branches/arm64-v8a/branch.json"
+printf '%s\n' '{"status":"ready","strategy":"branches","availableBuildArches":["arm64-v8a"],"requestedArches":[{"arch":"arm64-v8a","variants":[{"declaredVersionCodes":{"458.0.0.58.163":386421780}}]}]}' >"$tmp/out/source.json"
+fixture_code=386421780
+verify_stock_security() {
+  jq -n --arg code "$fixture_code" '{versionCode:$code,securityValidated:true}' >"$5"
+}
+corroborate_stock_source() { return 0; }
+verify_prepared_source_acquisition com.instagram.android 458.0.0.58.163 ''
+jq -e '.stockVersionCodes["arm64-v8a"] == {version:"458.0.0.58.163",arch:"arm64-v8a",sourceCodePolicy:"declared",declaredVersionCode:386421780,actualVersionCode:386421780}' "$tmp/out/source.json" >/dev/null
+fixture_code=386421837
+if verify_prepared_source_acquisition com.instagram.android 458.0.0.58.163 ''; then
+  echo 'normalized wrong-code stock was accepted' >&2; exit 1
+fi
+
+# Exactly the same versionName and ABI, but only a declared-code rejection
+# followed by an explicit forward opt-in may produce a different receipt.
+jq '.requestedArches[0].variants[0].forwardCompatibility=true' "$tmp/out/source.json" >"$tmp/out/source.tmp"
+mv "$tmp/out/source.tmp" "$tmp/out/source.json"
+BUILD_SOURCE_CODE_POLICY=forward-version-code verify_prepared_source_acquisition com.instagram.android 458.0.0.58.163 ''
+jq -e '.sourceCodePolicy=="forward-version-code" and .stockVersionCodes["arm64-v8a"] == {version:"458.0.0.58.163",arch:"arm64-v8a",sourceCodePolicy:"forward-version-code",declaredVersionCode:386421780,actualVersionCode:386421837}' "$tmp/out/source.json" >/dev/null
+fixture_code=386421780
+if BUILD_SOURCE_CODE_POLICY=forward-version-code verify_prepared_source_acquisition com.instagram.android 458.0.0.58.163 ''; then
+  echo 'forward policy accepted the declared versionCode' >&2; exit 1
+fi
+fixture_code=386421837
+jq '.requestedArches[0].variants[0].forwardCompatibility=false' "$tmp/out/source.json" >"$tmp/out/source.tmp"
+mv "$tmp/out/source.tmp" "$tmp/out/source.json"
+if BUILD_SOURCE_CODE_POLICY=forward-version-code verify_prepared_source_acquisition com.instagram.android 458.0.0.58.163 ''; then
+  echo 'forward policy accepted without opt-in' >&2; exit 1
+fi
+
 echo 'source stage fallback test passed'

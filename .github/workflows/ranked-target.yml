@@ -111,6 +111,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_00.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -144,6 +145,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_01.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -177,6 +179,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_02.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -210,6 +213,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_03.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -243,6 +247,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_04.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -276,6 +281,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_05.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -309,6 +315,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_06.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -342,6 +349,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_07.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -375,6 +383,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_08.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -408,6 +417,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_09.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -441,6 +451,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_10.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -474,6 +485,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_11.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -507,6 +519,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_12.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -540,6 +553,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_13.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -573,6 +587,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_14.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -606,6 +621,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_15.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -639,6 +655,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_16.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -672,6 +689,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_17.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -705,6 +723,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_18.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -738,6 +757,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_19.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -771,6 +791,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_20.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -804,6 +825,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_21.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -837,6 +859,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_22.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -870,6 +893,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_23.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -903,6 +927,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_24.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -936,6 +961,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_25.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -969,6 +995,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_26.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -1002,6 +1029,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_27.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -1035,6 +1063,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_28.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -1068,6 +1097,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_29.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -1101,6 +1131,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_30.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}
@@ -1134,6 +1165,7 @@ jobs:
       target: ${{ inputs.target }}
       target_key: ${{ inputs.target_key }}
       version: ${{ matrix.version }}
+      code_policy: ${{ matrix.codePolicy || 'declared' }}
       arches: ${{ toJSON(matrix.arches) }}
       release_tag: ${{ needs.evaluate_31.outputs.release_tag }}
       parent_attempt: ${{ github.run_attempt }}

@@ -24,6 +24,13 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apk_composition import inspect_apk
 from release_state import migrate_release_state
+from version_fanout import (
+    DECLARED_CODE_POLICY,
+    FORWARD_CODE_POLICY,
+    candidate_input_id,
+    normalized_code_policy,
+    positive_version_code,
+)
 
 SCHEMA_VERSION = 1
 
@@ -125,27 +132,49 @@ def release_assets(repository: str, tag: str) -> dict[str, dict[str, Any]]:
     return result
 
 
-def accepted_input_id(item: dict[str, Any], version: str) -> str | None:
-    candidates = item.get("candidateInputIds")
-    if isinstance(candidates, dict):
-        value = candidates.get(version)
-        if value:
-            return str(value)
-    base = str(item.get("inputBase", ""))
-    if base and item.get("forwardCompatibility", False) is True and version:
-        return sha_json({"base": base, "version": version, "arch": item["arch"], "mode": item["mode"]})
-    if version == str(item.get("version", "")):
-        return str(item.get("inputId", "")) or None
-    return None
+def accepted_input_id(
+    item: dict[str, Any],
+    version: str,
+    code_policy: str = DECLARED_CODE_POLICY,
+    actual_version_code: Any = None,
+) -> str | None:
+    try:
+        return candidate_input_id(
+            item, version, item["arch"],
+            code_policy=code_policy,
+            actual_version_code=actual_version_code,
+        )
+    except (KeyError, SystemExit, ValueError):
+        return None
 
 
 def variant_is_compatible(item: dict[str, Any], state: dict[str, Any]) -> bool:
     version = str(state.get("version") or item.get("version", ""))
-    expected = accepted_input_id(item, version)
-    return bool(expected and state.get("inputId") == expected and isinstance(state.get("assetId"), int))
+    policy = normalized_code_policy(state.get("sourceCodePolicy"))
+    expected = accepted_input_id(
+        item, version, policy, state.get("stockVersionCode")
+    )
+    declared = (item.get("declaredVersionCodes") or {}).get(version)
+    declared_matches = (
+        state.get("declaredVersionCode") is None
+        or declared is None
+        or positive_version_code(state.get("declaredVersionCode"), field="declared versionCode")
+        == positive_version_code(declared, field="declared versionCode")
+    )
+    return bool(
+        expected
+        and state.get("inputId") == expected
+        and declared_matches
+        and isinstance(state.get("assetId"), int)
+    )
 
 
-def compatibility_kind(item: dict[str, Any], version: str) -> str:
+def compatibility_kind(
+    item: dict[str, Any], version: str,
+    code_policy: str = DECLARED_CODE_POLICY,
+) -> str:
+    if normalized_code_policy(code_policy) == FORWARD_CODE_POLICY:
+        return "forward-compatible"
     if version == str(item.get("version", "")):
         return "declared-primary"
     candidates = item.get("candidateInputIds")
@@ -186,18 +215,20 @@ def reject_aliased_universal_results(
     report it as unavailable.  An explicitly-required universal artifact fails
     closed instead of silently publishing a false capability.
     """
-    by_identity: dict[tuple[str, str, str], list[tuple[str, dict[str, Any], Path | None]]] = {}
+    by_identity: dict[tuple[str, str, str, str, int], list[tuple[str, dict[str, Any], Path | None]]] = {}
     for result_key, (row, asset) in successful.items():
         identity = (
             str(row.get("target", "")),
             str(row.get("version", "")),
             str(row.get("mode", "")),
+            normalized_code_policy(row.get("sourceCodePolicy")),
+            int(row.get("stockVersionCode") or 0),
         )
         by_identity.setdefault(identity, []).append((result_key, row, asset))
 
     rejected: set[str] = set()
     updated_skipped = dict(skipped)
-    for (target, version, mode), rows in by_identity.items():
+    for (target, version, mode, _policy, _code), rows in by_identity.items():
         if mode != "apk":
             continue
         universals = [entry for entry in rows if entry[1].get("arch") == "universal"]
@@ -231,7 +262,11 @@ def reject_aliased_universal_results(
 
 
 def preferred_result(rows: list[tuple[str, dict[str, Any], Path | None]]) -> tuple[str, dict[str, Any], Path | None]:
-    return max(rows, key=lambda value: version_sort_key(str(value[1].get("version", ""))))
+    return max(rows, key=lambda value: (
+        normalized_code_policy(value[1].get("sourceCodePolicy")) == DECLARED_CODE_POLICY,
+        version_sort_key(str(value[1].get("version", ""))),
+        int(value[1].get("stockVersionCode") or 0),
+    ))
 
 
 def write_module_updates(repository: str, tag: str, desired_by_key: dict[str, dict[str, Any]], variants: dict[str, Any], outdir: Path, cache: Path) -> None:
@@ -366,19 +401,26 @@ def apply_publication_consistency(
 
 def state_entry(item: dict[str, Any], row: dict[str, Any], asset: dict[str, Any], tag: str) -> dict[str, Any]:
     version = str(row.get("version") or item.get("version", ""))
-    return {
+    policy = normalized_code_policy(row.get("sourceCodePolicy"))
+    entry = {
         "inputId": row["inputId"],
         "target": item["target"],
         "packageName": item.get("packageName", ""),
         "arch": item["arch"],
         "mode": item["mode"],
         "version": version,
-        "compatibility": compatibility_kind(item, version),
+        "compatibility": compatibility_kind(item, version, policy),
+        "sourceCodePolicy": policy,
         "assetId": asset["id"],
         "assetName": row["assetName"],
         "sha256": str(row.get("sha256", "")).upper(),
         "releaseTag": tag,
     }
+    if row.get("stockVersionCode") is not None:
+        entry["stockVersionCode"] = int(row["stockVersionCode"])
+    if row.get("declaredVersionCode") is not None:
+        entry["declaredVersionCode"] = int(row["declaredVersionCode"])
+    return entry
 
 
 def pending_details(
@@ -440,6 +482,8 @@ def pending_details(
                 {
                     "version": str(row.get("version", "")),
                     "compatibility": str(row.get("compatibility", "")),
+                    "sourceCodePolicy": normalized_code_policy(row.get("sourceCodePolicy")),
+                    "stockVersionCode": row.get("stockVersionCode"),
                     "traversalIndex": row.get("traversalIndex", 0),
                     "stage": str(row.get("stage", "patch")),
                     "category": str(row.get("category", "build-failed")),
@@ -537,9 +581,21 @@ def main() -> None:
         variant_key = result_variant_key(row)
         item = desired.get(variant_key)
         version = str(row.get("version") or item.get("version", "") if item else "")
-        expected = accepted_input_id(item, version) if item is not None else None
+        policy = normalized_code_policy(row.get("sourceCodePolicy"))
+        expected = (
+            accepted_input_id(item, version, policy, row.get("stockVersionCode"))
+            if item is not None else None
+        )
         if item is None or not expected or row.get("inputId") != expected:
             raise SystemExit(f"build result does not match the current plan: {result_key}")
+        declared = (item.get("declaredVersionCodes") or {}).get(version)
+        if (row.get("declaredVersionCode") is not None
+                and (declared is None
+                     or positive_version_code(row.get("declaredVersionCode"), field="declared versionCode")
+                     != positive_version_code(declared, field="declared versionCode"))):
+            raise SystemExit(f"build result declared versionCode mismatch: {result_key}")
+        if policy == FORWARD_CODE_POLICY and row.get("sourceCodePolicy") != policy:
+            raise SystemExit(f"forward build result lacks explicit source code policy: {result_key}")
         if row.get("target") != item.get("target") or row.get("arch") != item.get("arch") or row.get("mode") != item.get("mode"):
             raise SystemExit(f"build result variant axes do not match the current plan: {result_key}")
         if row.get("skipped") is True and not item.get("optional"):
@@ -665,10 +721,15 @@ def main() -> None:
             "arch": item["arch"],
             "mode": item["mode"],
             "version": str(row.get("version") or item.get("version", "")),
+            "sourceCodePolicy": normalized_code_policy(row.get("sourceCodePolicy")),
             "assetId": asset["id"],
             "assetName": asset["name"],
             "size": size,
         })
+        if row.get("stockVersionCode") is not None:
+            published_assets[-1]["stockVersionCode"] = int(row["stockVersionCode"])
+        if row.get("declaredVersionCode") is not None:
+            published_assets[-1]["declaredVersionCode"] = int(row["declaredVersionCode"])
         if str(item.get("mode")) == "apk" and max_repo_asset_size is not None:
             if size > max_repo_asset_size:
                 local_apk = cache / str(row["assetName"])
@@ -745,7 +806,11 @@ def main() -> None:
         row = new_variants.get(key, {})
         disposition = publication_disposition(item, row)
         if disposition == "ready":
-            kind = compatibility_kind(item, str(row.get("version", "")))
+            kind = compatibility_kind(
+                item,
+                str(row.get("version", "")),
+                normalized_code_policy(row.get("sourceCodePolicy")),
+            )
             if kind == "declared-primary":
                 primary.append(key)
             elif kind == "declared-fallback":
@@ -776,11 +841,25 @@ def main() -> None:
         "variants": new_variants,
         "artifactsByInputId": artifact_index,
         "fallback": {
-            key: {"version": new_variants[key].get("version", ""), "inputId": new_variants[key].get("inputId", "")}
+            key: {
+                "version": new_variants[key].get("version", ""),
+                "inputId": new_variants[key].get("inputId", ""),
+                "sourceCodePolicy": normalized_code_policy(
+                    new_variants[key].get("sourceCodePolicy")
+                ),
+                "stockVersionCode": new_variants[key].get("stockVersionCode"),
+            }
             for key in fallback
         },
         "forwardCompatible": {
-            key: {"version": new_variants[key].get("version", ""), "inputId": new_variants[key].get("inputId", "")}
+            key: {
+                "version": new_variants[key].get("version", ""),
+                "inputId": new_variants[key].get("inputId", ""),
+                "sourceCodePolicy": normalized_code_policy(
+                    new_variants[key].get("sourceCodePolicy")
+                ),
+                "stockVersionCode": new_variants[key].get("stockVersionCode"),
+            }
             for key in forward
         },
         "unavailable": {

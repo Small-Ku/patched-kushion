@@ -15,14 +15,24 @@ from pathlib import Path
 from publish_release import load_results, sha256
 from ranked_controller import (read, write, require, target_plan, validate_graph,
     expected_variants, source_outcome, missing_variant_outcome, compact)
-from version_fanout import next_ranked_wave
+from version_fanout import (
+    FORWARD_CODE_POLICY,
+    normalized_code_policy,
+    next_ranked_wave,
+    receipt_stock_identities,
+)
 
 
 def completion_outcomes(completions, target, pending, wave_prefix):
     # download-artifact extracts a single match directly into the destination,
     # but multiple matches into per-artifact directories. Use record identity,
     # not the extraction layout, and never accept an ambiguous completion.
-    expected = {f'{wave_prefix}-{c["versionKey"]}': c['version'] for c in pending}
+    expected = {
+        f'{wave_prefix}-{c["versionKey"]}': (
+            c['version'], normalized_code_policy(c.get('codePolicy'))
+        )
+        for c in pending
+    }
     outcomes = {}
     for marker in completions.rglob('candidate-completion.json'):
         record = read(marker)
@@ -30,7 +40,8 @@ def completion_outcomes(completions, target, pending, wave_prefix):
         key = record.get('waveKey')
         require(isinstance(key, str) and key in expected
                 and record.get('schemaVersion') == 1 and record.get('target') == target
-                and record.get('version') == expected[key]
+                and record.get('version') == expected[key][0]
+                and record.get('sourceCodePolicy') == expected[key][1]
                 and record.get('conclusion') in {'success', 'failure'}, 'candidate completion identity mismatch')
         require(key not in outcomes, 'duplicate candidate completion')
         outcomes[key] = record['conclusion'] == 'success'
@@ -43,28 +54,42 @@ def evaluate(plan, target, graph, previous, raw_root, summaries, output, *, comp
     require(isinstance(ledger, dict), 'invalid prior ledger')
     pending = [] if previous is None else previous['source']
     results = load_results(raw_root)
-    expected = {k:v for c in pending for k,v in expected_variants(c,target['target']).items()}
-    require(set(results) <= set(expected), 'unexpected wave result')
+    expected_keys = {
+        key
+        for candidate in pending
+        for key in expected_variants(candidate, target['target'])
+    }
+    require(set(results) <= expected_keys, 'unexpected wave result')
     normalized = output / 'variants'
     outcomes = completion_outcomes(completions, target['target'], pending, wave_prefix)
     for candidate in pending:
         key = candidate['versionKey']
+        policy = normalized_code_policy(candidate.get('codePolicy'))
         # Missing completions fail closed, even with plausible source evidence.
         candidate_success = outcomes.get(f'{wave_prefix}-{key}', False)
         status = {}
         coverage = {}
+        stock_codes = {}
         matches = [p for p in summaries.rglob('source-status.json') if read(p).get('versionKey') == key]
         require(len(matches) <= 1, 'duplicate wave source summary')
         if matches:
             status = read(matches[0])
             require(status.get('schemaVersion') == 1 and status.get('target') == target['target'] and status.get('version') == candidate['version'], 'source summary identity mismatch')
+            require(normalized_code_policy(status.get('codePolicy')) == policy, 'source summary code policy mismatch')
             path = matches[0].parent/'source.json'
             if path.is_file():
                 source = read(path)
                 require(source.get('schemaVersion') == 2 and source.get('target') == target['target'] and source.get('version') == candidate['version'], 'source coverage identity mismatch')
+                if source.get('sourceCodePolicy') is not None:
+                    require(normalized_code_policy(source.get('sourceCodePolicy')) == policy, 'source receipt code policy mismatch')
+                stock_codes = receipt_stock_identities(
+                    source, candidate['version'], candidate['arches'], policy
+                )
                 if source.get('status') == 'ready':
                     coverage = source.get('coverage') or {}
-        for result_key, identity in expected_variants(candidate,target['target']).items():
+            elif policy == FORWARD_CODE_POLICY and status.get('ready') is True:
+                raise SystemExit('forward source receipt is missing checked stock versionCode')
+        for result_key, identity in expected_variants(candidate,target['target'],stock_codes).items():
             require(result_key not in ledger, 'duplicate attempted result')
             destination = normalized/result_key
             if result_key in results:
@@ -98,7 +123,12 @@ def evaluate(plan, target, graph, previous, raw_root, summaries, output, *, comp
             require(key not in ledger,'duplicate reused result')
             ledger[key]=read(normalized/key/'result.json')
         wave=plan_next()
-    matrix=[{'version':c['version'],'versionKey':c['versionKey'],'arches':c['arches']} for c in wave['source']]
+    matrix=[{
+        'version': c['version'],
+        'versionKey': c['versionKey'],
+        'codePolicy': normalized_code_policy(c.get('codePolicy')),
+        'arches': c['arches'],
+    } for c in wave['source']]
     require(len(matrix)<=256,'ranked matrix exceeds GitHub Actions capacity')
     state={'schemaVersion':1,'target':target['target'],'ledger':ledger,'source':wave['source'],'dispositions':wave['dispositions']}
     write(output/'state.json',state)

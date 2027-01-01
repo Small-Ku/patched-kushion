@@ -11,6 +11,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlsplit
 from typing import Any
 
 ARCH_ALIASES = {
@@ -151,12 +153,21 @@ def score(row: dict[str, Any], requested_arch: str) -> tuple[int, int, str] | No
     return arch_score + format_score, version_code, url
 
 
-def select(data: dict[str, Any], version: str, arch: str) -> dict[str, Any] | None:
+def select(
+    data: dict[str, Any],
+    version: str,
+    arch: str,
+    version_code: int | None = None,
+    exclude_version_code: int | None = None,
+) -> dict[str, Any] | None:
     wanted_version = version.strip().lstrip("v")
     candidates: list[tuple[tuple[int, int, str], dict[str, Any]]] = []
     for row in rows(data):
         value = str(row.get("version_name") or "").strip().lstrip("v")
-        if value != wanted_version:
+        if (value != wanted_version
+                or (version_code is not None and str(row.get("version_code")) != str(version_code))
+                or (exclude_version_code is not None
+                    and str(row.get("version_code")) == str(exclude_version_code))):
             continue
         candidate_score = score(row, arch)
         if candidate_score is not None:
@@ -177,6 +188,101 @@ def select(data: dict[str, Any], version: str, arch: str) -> dict[str, Any] | No
     }
 
 
+class WebVariantParser(HTMLParser):
+    """Read exact-version APKPure web rows, not the page's default download."""
+
+    def __init__(self, package: str, version: str):
+        super().__init__(convert_charrefs=True)
+        self.package = package
+        self.version = version.lstrip("v")
+        self.depth = 0
+        self.links: list[dict[str, str]] = []
+        self.arches: list[str] = []
+        self.field = ""
+        self.label = ""
+        self.value = ""
+        self.variants: list[dict[str, Any]] = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = set((attrs.get("class") or "").split())
+        if tag == "div":
+            if self.depth:
+                self.depth += 1
+            elif "apk" in classes and attrs.get("data-dt-app") == self.package:
+                self.depth = 1
+                self.links, self.arches = [], []
+        if not self.depth:
+            return
+        if tag == "a" and "download-btn" in classes:
+            self.links.append(attrs)
+        elif tag == "p":
+            self.label, self.value = "", ""
+        elif tag == "span" and "label" in classes:
+            self.field = "label"
+        elif tag == "span" and "value" in classes:
+            self.field = "value"
+
+    def handle_data(self, data):
+        if self.depth and self.field == "label":
+            self.label += data
+        elif self.depth and self.field == "value":
+            self.value += data
+
+    def handle_endtag(self, tag):
+        if not self.depth:
+            return
+        if tag == "span":
+            self.field = ""
+        elif tag == "p" and self.label.strip() == "Architecture":
+            self.arches.append(self.value.strip())
+        elif tag == "div":
+            self.depth -= 1
+            if self.depth == 0:
+                self.finish_variant()
+
+    def finish_variant(self):
+        if len(self.links) != 1 or len(self.arches) != 1 or not self.arches[0]:
+            return
+        link = self.links[0]
+        url = link.get("href") or ""
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            return
+        path = parsed.path.split("/")
+        code = link.get("data-dt-version_code") or ""
+        if (link.get("data-dt-version") != self.version or not code.isdecimal()
+                or parsed.scheme != "https" or parsed.netloc not in {"d.apkpure.net", "d.apkpure.com"}
+                or len(path) != 4 or path[1] != "b" or path[3] != self.package
+                or path[2].lower() not in SPLIT_TYPES | {"apk"}
+                or parse_qs(parsed.query).get("versionCode") != [code]):
+            return
+        self.variants.append({
+            "package_name": self.package,
+            "version_name": self.version,
+            "version_code": int(code),
+            "native_code": self.arches[0],
+            "asset": {"type": path[2], "url": url},
+        })
+
+
+def select_web(
+    raw: str,
+    package: str,
+    version: str,
+    arch: str,
+    version_code: int | None = None,
+    exclude_version_code: int | None = None,
+) -> dict[str, Any] | None:
+    parser = WebVariantParser(package, version)
+    parser.feed(raw)
+    return select(
+        {"version_list": parser.variants}, version, arch,
+        version_code, exclude_version_code,
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="command", required=True)
@@ -188,7 +294,26 @@ def main() -> int:
     sp.add_argument("--json", required=True)
     sp.add_argument("--version", required=True)
     sp.add_argument("--arch", required=True)
+    sp.add_argument("--version-code", type=int)
+    sp.add_argument("--exclude-version-code", type=int)
+    wp = sub.add_parser("select-web")
+    wp.add_argument("--html", required=True)
+    wp.add_argument("--package", required=True)
+    wp.add_argument("--version", required=True)
+    wp.add_argument("--arch", required=True)
+    wp.add_argument("--version-code", type=int)
+    wp.add_argument("--exclude-version-code", type=int)
     ns = ap.parse_args()
+    if ns.command == "select-web":
+        raw = sys.stdin.read() if ns.html == "-" else Path(ns.html).read_text(encoding="utf-8")
+        chosen = select_web(
+            raw, ns.package, ns.version, ns.arch,
+            ns.version_code, ns.exclude_version_code,
+        )
+        if chosen is None:
+            return 1
+        print(json.dumps(chosen, separators=(",", ":")))
+        return 0
     data = load(ns.json)
     if ns.command == "versions":
         for value in versions(data):
@@ -197,7 +322,10 @@ def main() -> int:
     if ns.command == "abi-coverage":
         print(json.dumps({"coverage": abi_coverage(data), "completeVersions": complete_abi_versions(data)}, separators=(",", ":")))
         return 0
-    chosen = select(data, ns.version, ns.arch)
+    chosen = select(
+        data, ns.version, ns.arch,
+        ns.version_code, ns.exclude_version_code,
+    )
     if chosen is None:
         return 1
     print(json.dumps(chosen, separators=(",", ":")))
